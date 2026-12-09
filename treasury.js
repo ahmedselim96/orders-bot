@@ -17,8 +17,16 @@ const LEDGER_TYPES = [
   ['expense', 'مصروف آخر', 'out'],
   ['transfer', 'تحويل بين البنك والمحفظة', 'xfer'],
 ];
-const TYPE_LABEL = Object.fromEntries(LEDGER_TYPES.map(([k, l]) => [k, l]));
+const TYPE_LABEL = { ...Object.fromEntries(LEDGER_TYPES.map(([k, l]) => [k, l])), shopzy_in: 'وارد شوبزي' };
 const HOLDER_LABEL = { bank: 'البنك', wallet: 'المحفظة' };
+
+// تسميات كل الأنواع للعرض في معاينة الرفع
+const IMPORT_LABEL = {
+  capital: 'زيادة رأس مال', shopzy_in: 'وارد شوبزي', other_in: 'وارد آخر',
+  purchase: 'شراء بضاعة', inbound: 'نقل للمخزن', supplier_fee: 'مصاريف مورد',
+  ad_topup: 'شحن إعلاني', easyorder: 'مصاريف إيزي أوردر', partner_withdrawal: 'سحب شريك',
+  expense: 'مصروف', transfer: 'تحويل',
+};
 
 let partnersCache = [];
 
@@ -94,6 +102,13 @@ export async function renderTreasury(container, workspace) {
         </form>
       </div>
 
+      <div class="card">
+        <h2 style="margin:0 0 8px">⬆️ رفع ملف الخزنة (إكسيل أو CSV)</h2>
+        <p class="muted" style="margin:0 0 12px">ارفع ملف فيه أعمدة زي: وارد، منصرف، البيان، المنتج، التاريخ. هنصنّف الحركات تلقائي ونوريك ملخص قبل ما نسجّل حاجة.</p>
+        <input type="file" id="khazna-file" accept=".xlsx,.xls,.csv" />
+        <div id="khazna-preview" style="margin-top:12px"></div>
+      </div>
+
       <div class="card breakdown">
         <div class="bd-head"><h2>آخر الحركات</h2></div>
         <div class="table-wrap" id="entries-area">${entriesTable(entries, ps)}</div>
@@ -118,6 +133,169 @@ export async function renderTreasury(container, workspace) {
     </section>`;
 
   wireLedgerForm(container, workspace);
+  wireUpload(container, workspace);
+}
+
+// ---------------------------------------------------------------------
+// رفع ملف الخزنة (إكسيل / CSV)
+// ---------------------------------------------------------------------
+const numKw = (txt, ...kw) => kw.some((k) => txt.includes(k));
+
+function categorize(hasIn, bayan, product) {
+  const t = (bayan || '') + ' ' + (product || '');
+  if (hasIn) {
+    if (numKw(t, 'رصيد اول', 'اول المده', 'اول المدة')) return 'capital';
+    if (numKw(t, 'شوبزي', 'شوبزى', 'shopzy')) return 'shopzy_in';
+    return 'other_in';
+  }
+  if (numKw(t, 'ايزي اوردر', 'ايزى اوردر', 'easy order', 'easyorder', 'ايزي اوردرز')) return 'easyorder';
+  if (numKw(t, 'رصيد اعلاني', 'رصيد اعلانى', 'شحن فيس', 'شحن تيك', 'شحن اكونت', 'شحن حساب', 'شحن الاكونت', 'اعلان', 'فيسبوك', 'تيك توك', 'سناب', 'شجن اكونت')) return 'ad_topup';
+  if (numKw(t, 'شراء', 'تصنيع', 'عينه', 'عينة', 'خامات', 'خامة', 'قطعه', 'قطعة', 'كرتون', 'تغليف', 'طباعه', 'طباعة')) return 'purchase';
+  if (numKw(t, 'نقل', 'توصيل', 'شحن')) return 'expense';
+  if (numKw(t, 'مرتب', 'راتب', 'عموله', 'عمولة', 'مكافأه', 'مكافأة', 'رسوم')) return 'expense';
+  if (numKw(t, 'سحب شريك', 'سحب الشريك', 'ارباح الشركا', 'سحب ارباح')) return 'partner_withdrawal';
+  // أي تحويل داخلي بيتعامل كصرف — الطرف التاني بيظهر كوارد فيتعادل الصافي
+  return 'expense';
+}
+
+const toNum = (v) => {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number') return isFinite(v) ? v : null;
+  const n = Number(String(v).replace(/[,،\s]/g, '').replace(/[^\d.\-]/g, ''));
+  return isFinite(n) && String(v).trim() !== '' ? n : null;
+};
+const toStr = (v) => (typeof v === 'string' ? v.trim() : (v === 0 ? '0' : (v ? String(v).trim() : '')));
+function toDateStr(v) {
+  if (v instanceof Date && !isNaN(v)) return v.toISOString().slice(0, 10);
+  if (typeof v === 'number' && v > 20000 && v < 60000) { // excel serial
+    const d = new Date(Date.UTC(1899, 11, 30) + v * 86400000);
+    return isNaN(d) ? null : d.toISOString().slice(0, 10);
+  }
+  if (typeof v === 'string' && v.trim()) { const d = new Date(v); return isNaN(d) ? null : d.toISOString().slice(0, 10); }
+  return null;
+}
+
+function detectCols(headers) {
+  const idx = { in: -1, out: -1, bal: -1, person: -1, status: -1, bayan: -1, product: -1, notes: -1, date: -1 };
+  headers.forEach((h, i) => {
+    const s = String(h || '').trim();
+    if (idx.in < 0 && /^(وارد|الوارد|داخل|دخل|ايراد|إيراد|وارد\b)/.test(s)) idx.in = i;
+    else if (idx.out < 0 && /^(منصرف|المنصرف|خارج|صرف|مصروف|صادر)/.test(s)) idx.out = i;
+    else if (idx.bal < 0 && /رصيد/.test(s)) idx.bal = i;
+    else if (idx.person < 0 && /(الشخص|بواسطة|المسؤول)/.test(s)) idx.person = i;
+    else if (idx.status < 0 && /(حاله|حالة|status)/i.test(s)) idx.status = i;
+    else if (idx.bayan < 0 && /(بيان|تفاصيل|وصف|البند|^بند|العمليه|العملية)/.test(s)) idx.bayan = i;
+    else if (idx.product < 0 && /(منتج|صنف)/.test(s)) idx.product = i;
+    else if (idx.notes < 0 && /(ملاحظ)/.test(s)) idx.notes = i;
+    else if (idx.date < 0 && /(تاريخ|date)/i.test(s)) idx.date = i;
+  });
+  return idx;
+}
+
+function parseKhazna(matrix) {
+  if (!matrix || !matrix.length) return { rows: [], summary: {}, inflow: 0, outflow: 0 };
+  const headers = (matrix[0] || []).map((h) => String(h ?? '').trim());
+  let idx = detectCols(headers);
+  let start = 1;
+  if (idx.in < 0 && idx.out < 0) { // مفيش هيدر واضح — ترتيب افتراضي زي ملف وفرها
+    idx = { in: 0, out: 1, bal: 2, person: 3, status: 4, bayan: 5, product: 6, notes: 7, date: 8 };
+    start = (toNum(headers[0]) === null && toNum(headers[1]) === null) ? 1 : 0;
+  }
+  const rows = [], summary = {}; let inflow = 0, outflow = 0;
+  for (let i = start; i < matrix.length; i++) {
+    const r = matrix[i] || [];
+    const war = toNum(r[idx.in]);
+    const mon = toNum(r[idx.out]);
+    const bayan = toStr(r[idx.bayan]);
+    const product = toStr(r[idx.product]);
+    if (war === null && mon === null && !bayan && !product) continue;
+    const hasIn = war !== null && mon === null;
+    const amount = war !== null ? war : (mon !== null ? mon : 0);
+    if (!(amount > 0)) continue;
+    const type = categorize(hasIn, bayan, product);
+    const person = toStr(r[idx.person]);
+    let note = bayan;
+    const extra = [];
+    if (product && product !== bayan) extra.push(product);
+    if (person) extra.push('بواسطة ' + person);
+    if (extra.length) note = (note ? note + ' — ' : '') + extra.join(' | ');
+    rows.push({ type, amount, note: note || null, product_code: product || null, entry_date: toDateStr(r[idx.date]) });
+    summary[type] = (summary[type] || 0) + 1;
+    if (hasIn) inflow += amount; else outflow += amount;
+  }
+  return { rows, summary, inflow, outflow };
+}
+
+function wireUpload(root, workspace) {
+  const input = root.querySelector('#khazna-file');
+  const preview = root.querySelector('#khazna-preview');
+  if (!input) return;
+  input.onchange = async () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    preview.innerHTML = `<div class="muted">جاري قراءة الملف…</div>`;
+    try {
+      const XLSX = await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+      const sheetName = wb.SheetNames.find((n) => /خزن|khaz|treasur/i.test(n)) || wb.SheetNames[0];
+      const matrix = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, raw: true, defval: null });
+      const parsed = parseKhazna(matrix);
+      if (!parsed.rows.length) { preview.innerHTML = `<div class="muted">مفيش حركات صالحة في الملف. اتأكد إن فيه أعمدة وارد/منصرف.</div>`; return; }
+      await renderUploadPreview(preview, parsed, root, workspace);
+    } catch (err) {
+      preview.innerHTML = `<div class="muted">تعذّر قراءة الملف: ${esc(err && err.message ? err.message : String(err))}</div>`;
+    }
+  };
+}
+
+async function renderUploadPreview(preview, parsed, root, workspace) {
+  let hasPrior = false;
+  try {
+    const { count } = await supabase.from('ledger_entries')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspace.id).like('ref', 'import:%');
+    hasPrior = (count || 0) > 0;
+  } catch (_e) { /* تجاهل */ }
+  const net = parsed.inflow - parsed.outflow;
+  const byType = Object.entries(parsed.summary).sort((a, b) => b[1] - a[1]);
+  preview.innerHTML = `
+    <div class="card" style="background:rgba(255,255,255,.03)">
+      <p style="margin:0 0 10px"><b>${parsed.rows.length}</b> حركة — وارد <b>${money(parsed.inflow)}</b> · منصرف <b>${money(parsed.outflow)}</b> · الصافي <b>${money(net)}</b></p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>النوع</th><th>عدد الحركات</th></tr></thead>
+        <tbody>${byType.map(([t, c]) => `<tr><td class="k">${esc(IMPORT_LABEL[t] || t)}</td><td>${c}</td></tr>`).join('')}</tbody>
+      </table></div>
+      ${hasPrior ? `<label class="row" style="margin-top:12px;gap:8px;align-items:center">
+        <input type="checkbox" id="khazna-replace" checked /> امسح أي استيراد سابق الأول (اختاره لو بترفع نفس الملف تاني عشان متتكررش الحركات)</label>` : ''}
+      <div class="row" style="margin-top:12px">
+        <button class="btn btn-primary" id="khazna-confirm" type="button">تأكيد الرفع</button>
+        <button class="btn btn-ghost" id="khazna-cancel" type="button">إلغاء</button>
+      </div>
+    </div>`;
+  preview.querySelector('#khazna-cancel').onclick = () => { preview.innerHTML = ''; const f = root.querySelector('#khazna-file'); if (f) f.value = ''; };
+  preview.querySelector('#khazna-confirm').onclick = async () => {
+    const btn = preview.querySelector('#khazna-confirm'); btn.disabled = true;
+    try {
+      const replace = preview.querySelector('#khazna-replace') && preview.querySelector('#khazna-replace').checked;
+      if (replace) {
+        const { error: de } = await supabase.from('ledger_entries').delete()
+          .eq('workspace_id', workspace.id).like('ref', 'import:%');
+        if (de) throw de;
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      const payload = parsed.rows.map((r) => ({
+        workspace_id: workspace.id, entry_date: r.entry_date || today, type: r.type,
+        amount: r.amount, fee: 0, holder: 'wallet', note: r.note, product_code: r.product_code, ref: 'import:treasury',
+      }));
+      for (let i = 0; i < payload.length; i += 200) {
+        const { error } = await supabase.from('ledger_entries').insert(payload.slice(i, i + 200));
+        if (error) throw error;
+      }
+      toast(`اترفعت ${payload.length} حركة في الخزنة.`);
+      renderTreasury(root, workspace);
+    } catch (err) { toast(arabicError(err), true); btn.disabled = false; }
+  };
 }
 
 function entriesTable(entries, partners) {

@@ -1,4 +1,5 @@
 import { supabase, esc, toast, arabicError, localStorageGet, localStorageSet } from './supabaseClient.js';
+import { SUPABASE_URL } from './config.js';
 import { renderDashboard } from './dashboard.js';
 import { renderTreasury } from './treasury.js';
 import { renderTrials } from './trials.js';
@@ -42,9 +43,8 @@ const PROVIDERS = [
     ],
     toSecret: (v) => v.token.trim(),
     toSettings: (v) => ({ ad_account_ids: v.ad_accounts.split(/[,،\s]+/).map((s) => s.trim()).filter(Boolean).map((s) => (s.startsWith('act_') ? s : `act_${s}`)) }) },
-  { id: 'easyorders', name: 'EasyOrders', desc: 'مصدر الزيارة (UTM) وكود الإحالة. بالـ API Key (orders:read + products:read).',
-    fields: [{ key: 'api_key', label: 'API Key', type: 'password', autocomplete: 'off' }],
-    toSecret: (v) => v.api_key.trim() },
+  { id: 'easyorders', name: 'EasyOrders', kind: 'webhook',
+    desc: 'تسوية الأوردرات — بنكشف اللي اتعمل في إيزي أوردر وماوصلش نقطة. اعمل الرابط ده وضيفه في EasyOrders ← Webhooks كـ webhook جديد (سيب أي ويبهوك موجود زي ما هو).' },
   { id: 'tiktok', name: 'TikTok Ads', desc: 'محتاج تطبيق مطوّرين وموافقة الحساب. مرحلة لاحقة.', disabled: true, fields: [] },
 ];
 
@@ -155,13 +155,77 @@ async function renderIntegrations() {
 
   for (const p of PROVIDERS) {
     if (p.disabled) continue;
+    if (p.kind === 'webhook') { wireWebhookCard(p, byProvider[p.id]); continue; }
     document.getElementById(`form-${p.id}`).onsubmit = (e) => saveIntegration(e, p, byProvider[p.id]);
     const del = document.getElementById(`del-${p.id}`);
     if (del) del.onclick = () => deleteIntegration(p, byProvider[p.id]);
   }
 }
 
+// --- كروت الويبهوك (EasyOrders) ---
+function webhookUrl(providerId, ws, secret) {
+  return `${SUPABASE_URL}/functions/v1/${providerId === 'easyorders' ? 'easyorders-webhook' : providerId}?ws=${ws.id}&secret=${secret}`;
+}
+
+function webhookCard(p, row) {
+  const status = row ? STATUS_LABELS[row.status] : null;
+  const secret = row?.settings?.webhook_secret;
+  const url = secret ? webhookUrl(p.id, state.currentWs, secret) : '';
+  return `
+    <article class="card provider">
+      <div class="provider-head"><h2>${esc(p.name)}</h2>
+        ${status ? `<span class="badge ${status.cls}">${status.text}</span>` : `<span class="badge badge-off">مش مربوط</span>`}</div>
+      <p class="muted">${esc(p.desc)}</p>
+      ${row ? `<dl class="meta"><div><dt>آخر أوردر وصل</dt><dd>${formatDate(row.last_sync_at)}</dd></div>
+        ${row.last_error ? `<div class="err"><dt>آخر خطأ</dt><dd>${esc(row.last_error)}</dd></div>` : ''}</dl>` : ''}
+      ${url ? `
+        <label>رابط الويبهوك (انسخه وحطه في EasyOrders)
+          <input id="wh-url-${p.id}" type="text" readonly value="${esc(url)}" /></label>
+        <div class="row">
+          <button class="btn btn-primary" type="button" id="wh-copy-${p.id}">نسخ الرابط</button>
+          <button class="btn btn-ghost" type="button" id="wh-regen-${p.id}">رابط جديد</button>
+          <button class="btn btn-danger" type="button" id="del-${p.id}">فصل</button>
+        </div>
+        <p class="muted" style="font-size:13px;margin-top:8px">في EasyOrders: Webhooks ← أضف webhook جديد ← الصق الرابط كامل ← حدث «إنشاء أوردر» ← احفظ. لو عملت «رابط جديد» لازم تحدّث الرابط في EasyOrders.</p>
+      ` : `
+        <div class="row"><button class="btn btn-primary" type="button" id="wh-gen-${p.id}">اعمل رابط الويبهوك</button></div>
+      `}
+    </article>`;
+}
+
+function wireWebhookCard(p, row) {
+  const gen = document.getElementById(`wh-gen-${p.id}`);
+  const regen = document.getElementById(`wh-regen-${p.id}`);
+  const copy = document.getElementById(`wh-copy-${p.id}`);
+  const del = document.getElementById(`del-${p.id}`);
+  if (gen) gen.onclick = () => generateWebhook(p);
+  if (regen) regen.onclick = () => { if (confirm('هيتعمل رابط جديد والقديم هيبطل. لازم تحدّث الرابط في EasyOrders بعدها. تأكيد؟')) generateWebhook(p); };
+  if (copy) copy.onclick = async () => {
+    const inp = document.getElementById(`wh-url-${p.id}`);
+    try { await navigator.clipboard.writeText(inp.value); toast('اتنسخ الرابط.'); }
+    catch { inp.select(); try { document.execCommand('copy'); } catch (_e) {} toast('اتنسخ الرابط — دوس Ctrl+C لو مانسخش.'); }
+  };
+  if (del) del.onclick = () => deleteIntegration(p, row);
+}
+
+async function generateWebhook(p) {
+  const ws = state.currentWs;
+  const rand = (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(16) + Math.random().toString(16).slice(2))).replace(/-/g, '');
+  const secret = 'eowh_' + rand.slice(0, 32);
+  try {
+    const { data: row, error } = await supabase.from('integrations')
+      .upsert({ workspace_id: ws.id, provider: p.id, label: 'main', status: 'pending', settings: { webhook_secret: secret } },
+        { onConflict: 'workspace_id,provider,label' }).select('id').single();
+    if (error) throw error;
+    const { error: se } = await supabase.rpc('set_integration_secret', { p_integration_id: row.id, p_secret: secret });
+    if (se) throw se;
+    toast('اتعمل الرابط. انسخه وحطه في EasyOrders.');
+    await renderIntegrations();
+  } catch (err) { toast(arabicError(err), true); }
+}
+
 function providerCard(p, row) {
+  if (p.kind === 'webhook') return webhookCard(p, row);
   const status = row ? STATUS_LABELS[row.status] : null;
   const hasSecret = !!row?.secret_id;
   const settingsValue = (key) => key === 'ad_accounts' ? (row?.settings?.ad_account_ids || []).join(', ') : '';
