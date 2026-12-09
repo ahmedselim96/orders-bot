@@ -1,3 +1,2 @@
 sellytiq-web
-622e35b base
-CI test: 2026-12-09T19:28:12Z
+auto-deploy check: 2026-12-09T19:30:24Z
