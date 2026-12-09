@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>لوحة الأوردرات</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">📊 لوحة الأوردرات</div>
+    <nav class="nav hidden" id="nav">
+      <button data-page="dashboard" type="button">اللوحة</button>
+      <button data-page="trials" type="button">التجارب</button>
+      <button data-page="treasury" type="button">الخزنة</button>
+      <button data-page="integrations" type="button">الربط</button>
+    </nav>
+    <div class="topbar-actions">
+      <select id="workspace-select" class="hidden" aria-label="اختار العميل"></select>
+      <button id="logout-btn" class="btn btn-ghost btn-sm hidden" type="button">خروج</button>
+    </div>
+  </header>
+
+  <main id="app" class="container"><div class="loading">جاري التحميل…</div></main>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

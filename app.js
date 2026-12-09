@@ -1,0 +1,267 @@
+import { supabase, esc, toast, arabicError, localStorageGet, localStorageSet } from './supabaseClient.js';
+import { renderDashboard } from './dashboard.js';
+import { renderTreasury } from './treasury.js';
+import { renderTrials } from './trials.js';
+
+const app = document.getElementById('app');
+const wsSelect = document.getElementById('workspace-select');
+const logoutBtn = document.getElementById('logout-btn');
+const nav = document.getElementById('nav');
+
+const state = { user: null, workspaces: [], currentWs: null, page: 'dashboard' };
+
+// ---------------------------------------------------------------------
+// مصادر الربط
+// ---------------------------------------------------------------------
+const PROVIDERS = [
+  { id: 'taager', name: 'تاجر', desc: 'سحب الأوردرات وحالاتها وأرباحها من حساب تاجر.',
+    fields: [
+      { key: 'email', label: 'الإيميل', type: 'text', autocomplete: 'off' },
+      { key: 'password', label: 'الباسورد', type: 'password', autocomplete: 'new-password' },
+    ],
+    toSecret: (v) => JSON.stringify({ email: v.email.trim(), password: v.password }) },
+  { id: 'safqa', name: 'صفقة', desc: 'سحب الأوردرات وحالاتها وأرباحها من حساب صفقة.',
+    fields: [
+      { key: 'email', label: 'الإيميل', type: 'text', autocomplete: 'off' },
+      { key: 'password', label: 'الباسورد', type: 'password', autocomplete: 'new-password' },
+    ],
+    toSecret: (v) => JSON.stringify({ email: v.email.trim(), password: v.password }) },
+  { id: 'shopzy', name: 'شوبزي', desc: 'سحب الأوردرات والحالة والمستحق من لوحة شوبزي.',
+    fields: [
+      { key: 'email', label: 'الإيميل', type: 'text', autocomplete: 'off' },
+      { key: 'password', label: 'الباسورد', type: 'password', autocomplete: 'new-password' },
+    ],
+    toSecret: (v) => JSON.stringify({ email: v.email.trim(), password: v.password }) },
+  { id: 'noqta', name: 'نقطة', desc: 'سحب كل الأوردرات والحالات والتسليم والمرتجع والتحصيل من نظام نقطة (ASEL) عن طريق التوكن.',
+    fields: [{ key: 'token', label: 'توكن نقطة (Webhook Token)', type: 'password', autocomplete: 'off' }],
+    toSecret: (v) => v.token.trim() },
+  { id: 'meta', name: 'Meta Ads', desc: 'سحب الصرف اليومي. التوكن لازم يكون System User بصلاحية ads_read بس.',
+    fields: [
+      { key: 'token', label: 'System User Token', type: 'password', autocomplete: 'off' },
+      { key: 'ad_accounts', label: 'أرقام الحسابات الإعلانية (بفاصلة)', type: 'text', placeholder: 'act_123, act_456', isSetting: true },
+    ],
+    toSecret: (v) => v.token.trim(),
+    toSettings: (v) => ({ ad_account_ids: v.ad_accounts.split(/[,،\s]+/).map((s) => s.trim()).filter(Boolean).map((s) => (s.startsWith('act_') ? s : `act_${s}`)) }) },
+  { id: 'easyorders', name: 'EasyOrders', desc: 'مصدر الزيارة (UTM) وكود الإحالة. بالـ API Key (orders:read + products:read).',
+    fields: [{ key: 'api_key', label: 'API Key', type: 'password', autocomplete: 'off' }],
+    toSecret: (v) => v.api_key.trim() },
+  { id: 'tiktok', name: 'TikTok Ads', desc: 'محتاج تطبيق مطوّرين وموافقة الحساب. مرحلة لاحقة.', disabled: true, fields: [] },
+];
+
+const STATUS_LABELS = {
+  pending: { text: 'مستني أول سينك', cls: 'badge-wait' },
+  connected: { text: 'شغّال', cls: 'badge-ok' },
+  error: { text: 'فيه مشكلة', cls: 'badge-err' },
+  disabled: { text: 'متوقف', cls: 'badge-off' },
+};
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+// ---------------------------------------------------------------------
+// تسجيل الدخول
+// ---------------------------------------------------------------------
+function renderAuth(mode = 'login') {
+  wsSelect.classList.add('hidden');
+  logoutBtn.classList.add('hidden');
+  nav.classList.add('hidden');
+  const isLogin = mode === 'login';
+  app.innerHTML = `
+    <section class="card auth-card">
+      <h1>${isLogin ? 'تسجيل الدخول' : 'حساب جديد'}</h1>
+      <form id="auth-form" class="form" novalidate>
+        <label>الإيميل<input name="email" type="email" required autocomplete="email" /></label>
+        <label>الباسورد<input name="password" type="password" required minlength="8" autocomplete="${isLogin ? 'current-password' : 'new-password'}" /></label>
+        <button class="btn btn-primary" type="submit">${isLogin ? 'دخول' : 'إنشاء الحساب'}</button>
+      </form>
+      <p class="muted switch">${isLogin ? 'معندكش حساب؟' : 'عندك حساب؟'}
+        <button class="link" type="button" id="switch-mode">${isLogin ? 'اعمل حساب' : 'سجّل دخول'}</button></p>
+    </section>`;
+
+  document.getElementById('switch-mode').onclick = () => renderAuth(isLogin ? 'signup' : 'login');
+  document.getElementById('auth-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const email = form.email.value.trim(), password = form.password.value;
+    if (!email || password.length < 8) return toast('اكتب إيميل صحيح وباسورد 8 حروف أو أكتر.', true);
+    const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+    try {
+      if (isLogin) {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+      } else {
+        const { data, error } = await supabase.auth.signUp({ email, password });
+        if (error) throw error;
+        if (!data.session) { toast('اتعمل الحساب. افتح الإيميل وأكّد، وبعدين سجّل دخول.'); renderAuth('login'); }
+      }
+    } catch (err) { toast(arabicError(err), true); } finally { btn.disabled = false; }
+  };
+}
+
+// ---------------------------------------------------------------------
+// العملا
+// ---------------------------------------------------------------------
+async function loadWorkspaces() {
+  const { data, error } = await supabase.from('workspaces').select('id, name, currency, created_at').order('created_at');
+  if (error) throw error;
+  state.workspaces = data;
+  const saved = localStorageGet('currentWs');
+  state.currentWs = data.find((w) => w.id === saved) || data[0] || null;
+  wsSelect.innerHTML = data.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('') + '<option value="__new">+ عميل جديد</option>';
+  if (state.currentWs) wsSelect.value = state.currentWs.id;
+  wsSelect.classList.toggle('hidden', data.length === 0);
+}
+
+function renderCreateWorkspace(canCancel = false) {
+  nav.classList.add('hidden');
+  app.innerHTML = `
+    <section class="card auth-card">
+      <h1>عميل جديد</h1>
+      <p class="muted">كل عميل ليه داتا منفصلة، ومحدش يشوف داتا التاني.</p>
+      <form id="ws-form" class="form">
+        <label>اسم العميل أو المشروع<input name="name" required maxlength="80" placeholder="مثلاً: متجر أحمد - تاجر" /></label>
+        <button class="btn btn-primary" type="submit">إنشاء</button>
+        ${canCancel ? '<button class="btn btn-ghost" type="button" id="ws-cancel">رجوع</button>' : ''}
+      </form>
+    </section>`;
+  if (canCancel) document.getElementById('ws-cancel').onclick = () => route();
+  document.getElementById('ws-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const name = e.currentTarget.name.value.trim(); if (!name) return;
+    const btn = e.currentTarget.querySelector('button[type=submit]'); btn.disabled = true;
+    const { data, error } = await supabase.from('workspaces').insert({ name }).select('id').single();
+    btn.disabled = false;
+    if (error) return toast(arabicError(error), true);
+    localStorageSet('currentWs', data.id); toast('اتعمل العميل.'); await route();
+  };
+}
+
+// ---------------------------------------------------------------------
+// صفحة الربط
+// ---------------------------------------------------------------------
+async function renderIntegrations() {
+  const ws = state.currentWs;
+  const { data: rows, error } = await supabase.from('integrations')
+    .select('id, provider, label, status, settings, last_sync_at, last_error, secret_id').eq('workspace_id', ws.id);
+  if (error) return toast(arabicError(error), true);
+  const byProvider = Object.fromEntries(rows.map((r) => [r.provider, r]));
+
+  app.innerHTML = `
+    <section class="page-head"><h1>ربط المصادر — ${esc(ws.name)}</h1>
+      <p class="muted">الباسوردات والتوكنز بتتحفظ متشفرة، ومحدش يقدر يقراها من الواجهة.</p></section>
+    <section class="grid">${PROVIDERS.map((p) => providerCard(p, byProvider[p.id])).join('')}</section>`;
+
+  for (const p of PROVIDERS) {
+    if (p.disabled) continue;
+    document.getElementById(`form-${p.id}`).onsubmit = (e) => saveIntegration(e, p, byProvider[p.id]);
+    const del = document.getElementById(`del-${p.id}`);
+    if (del) del.onclick = () => deleteIntegration(p, byProvider[p.id]);
+  }
+}
+
+function providerCard(p, row) {
+  const status = row ? STATUS_LABELS[row.status] : null;
+  const hasSecret = !!row?.secret_id;
+  const settingsValue = (key) => key === 'ad_accounts' ? (row?.settings?.ad_account_ids || []).join(', ') : '';
+  return `
+    <article class="card provider ${p.disabled ? 'is-disabled' : ''}">
+      <div class="provider-head"><h2>${esc(p.name)}</h2>
+        ${status ? `<span class="badge ${status.cls}">${status.text}</span>` : `<span class="badge badge-off">${p.disabled ? 'قريباً' : 'مش مربوط'}</span>`}</div>
+      <p class="muted">${esc(p.desc)}</p>
+      ${row ? `<dl class="meta"><div><dt>آخر سينك</dt><dd>${formatDate(row.last_sync_at)}</dd></div>
+        ${row.last_error ? `<div class="err"><dt>آخر خطأ</dt><dd>${esc(row.last_error)}</dd></div>` : ''}</dl>` : ''}
+      ${p.disabled ? '' : `
+        <form id="form-${p.id}" class="form" autocomplete="off">
+          ${p.fields.map((f) => `<label>${esc(f.label)}
+            <input name="${f.key}" type="${f.type}" autocomplete="${f.autocomplete || 'off'}"
+              placeholder="${esc(f.placeholder || (hasSecret && !f.isSetting ? 'محفوظ — اكتب جديد للتغيير' : ''))}"
+              value="${f.isSetting ? esc(settingsValue(f.key)) : ''}" /></label>`).join('')}
+          <div class="row"><button class="btn btn-primary" type="submit">${hasSecret ? 'تحديث' : 'ربط'}</button>
+            ${row ? `<button class="btn btn-danger" type="button" id="del-${p.id}">فصل</button>` : ''}</div>
+        </form>`}
+    </article>`;
+}
+
+async function saveIntegration(e, provider, existing) {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const values = Object.fromEntries(new FormData(form).entries());
+  const secretFields = provider.fields.filter((f) => !f.isSetting);
+  const filledSecret = secretFields.every((f) => (values[f.key] || '').trim() !== '');
+  const anySecretTyped = secretFields.some((f) => (values[f.key] || '').trim() !== '');
+  if (!existing?.secret_id && !filledSecret) return toast('كمّل كل الخانات.', true);
+  if (anySecretTyped && !filledSecret) return toast('لو هتغيّر البيانات، اكتبها كلها من جديد.', true);
+
+  const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+  try {
+    const payload = { workspace_id: state.currentWs.id, provider: provider.id, label: 'main' };
+    if (provider.toSettings) payload.settings = provider.toSettings(values);
+    const { data: row, error } = await supabase.from('integrations')
+      .upsert(payload, { onConflict: 'workspace_id,provider,label' }).select('id').single();
+    if (error) throw error;
+    if (filledSecret) {
+      const { error: se } = await supabase.rpc('set_integration_secret', { p_integration_id: row.id, p_secret: provider.toSecret(values) });
+      if (se) throw se;
+    }
+    if (provider.id === 'noqta' && filledSecret) {
+      toast('اتحفظ — جاري أول مزامنة لنقطة، استنى لحظات...');
+      try { await supabase.functions.invoke('sync-noqta', { body: { integration_id: row.id } }); toast('خلصت مزامنة نقطة.'); }
+      catch (_e) { toast('هتشتغل المزامنة تلقائي خلال ساعة.', true); }
+      await renderIntegrations(); return;
+    }
+    toast(`اتحفظ ربط ${provider.name}.`); await renderIntegrations();
+  } catch (err) { toast(arabicError(err), true); } finally { btn.disabled = false; }
+}
+
+async function deleteIntegration(provider, row) {
+  if (!row || !confirm(`متأكد إنك عايز تفصل ${provider.name}؟`)) return;
+  const { error } = await supabase.from('integrations').delete().eq('id', row.id);
+  if (error) return toast(arabicError(error), true);
+  toast(`اتفصل ${provider.name}.`); await renderIntegrations();
+}
+
+// ---------------------------------------------------------------------
+// التنقل
+// ---------------------------------------------------------------------
+function renderNav() {
+  nav.classList.remove('hidden');
+  nav.querySelectorAll('[data-page]').forEach((b) => b.classList.toggle('nav-on', b.dataset.page === state.page));
+}
+
+async function route() {
+  if (!state.user) return renderAuth();
+  logoutBtn.classList.remove('hidden');
+  try { await loadWorkspaces(); }
+  catch (err) { app.innerHTML = ''; return toast(arabicError(err), true); }
+  if (!state.currentWs) return renderCreateWorkspace(false);
+  renderNav();
+  if (state.page === 'integrations') await renderIntegrations();
+  else if (state.page === 'treasury') await renderTreasury(app, state.currentWs);
+  else if (state.page === 'trials') await renderTrials(app, state.currentWs);
+  else await renderDashboard(app, state.currentWs);
+}
+
+nav.onclick = (e) => {
+  const btn = e.target.closest('[data-page]');
+  if (!btn) return;
+  state.page = btn.dataset.page;
+  route();
+};
+
+wsSelect.onchange = async () => {
+  if (wsSelect.value === '__new') return renderCreateWorkspace(true);
+  localStorageSet('currentWs', wsSelect.value);
+  await route();
+};
+
+logoutBtn.onclick = () => supabase.auth.signOut();
+
+let initialized = false;
+supabase.auth.onAuthStateChange((_event, session) => {
+  const newUser = session?.user ?? null;
+  const changed = newUser?.id !== state.user?.id;
+  state.user = newUser;
+  if (!initialized || changed) { initialized = true; setTimeout(route, 0); }
+});

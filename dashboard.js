@@ -1,0 +1,404 @@
+import { supabase, esc, toast } from './supabaseClient.js';
+
+// ---------------------------------------------------------------------
+// فترات جاهزة
+// ---------------------------------------------------------------------
+function ymd(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+
+function presetRange(key) {
+  const now = new Date();
+  const t = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  switch (key) {
+    case 'today':      return [ymd(t), ymd(t)];
+    case 'yesterday':  return [ymd(addDays(t, -1)), ymd(addDays(t, -1))];
+    case 'last7':      return [ymd(addDays(t, -6)), ymd(t)];
+    case 'last14':     return [ymd(addDays(t, -13)), ymd(t)];
+    case 'this_month': return [ymd(new Date(t.getFullYear(), t.getMonth(), 1)), ymd(t)];
+    case 'month_no3':  return [ymd(new Date(t.getFullYear(), t.getMonth(), 1)), ymd(addDays(t, -3))];
+    case 'last_month': {
+      const first = new Date(t.getFullYear(), t.getMonth() - 1, 1);
+      const last = new Date(t.getFullYear(), t.getMonth(), 0);
+      return [ymd(first), ymd(last)];
+    }
+    case 'last60':     return [ymd(addDays(t, -59)), ymd(t)];
+    default:           return [ymd(new Date(t.getFullYear(), t.getMonth(), 1)), ymd(t)];
+  }
+}
+
+const PRESETS = [
+  ['today', 'النهارده'], ['yesterday', 'إمبارح'], ['last7', 'آخر 7 أيام'],
+  ['last14', 'آخر 14 يوم'], ['this_month', 'الشهر ده'], ['month_no3', 'الشهر ده بدون آخر 3 أيام'],
+  ['last_month', 'الشهر اللي فات'], ['last60', 'آخر 60 يوم'],
+];
+
+// كروت: [key في الـ KPIs, العنوان, النوع]
+const ORDER_CARDS = [
+  ['orders', 'الأوردرات', 'count'],
+  ['confirmed', 'المتأكدة', 'count'],
+  ['delivered', 'المتسلّمة', 'count'],
+  ['in_progress', 'تحت التنفيذ', 'count'],
+  ['pending', 'مستني التأكيد', 'count'],
+  ['on_hold', 'معلّق مؤقتاً', 'count'],
+];
+const PROFIT_CARDS = [
+  ['profit', 'الربح الكلي', 'money'],
+  ['profit_confirmed', 'ربح المتأكد', 'money'],
+  ['profit_delivered', 'ربح المتسلّم', 'money'],
+  ['profit_in_progress', 'ربح تحت التنفيذ', 'money'],
+  ['avg_profit', 'متوسط ربح الأوردر', 'money'],
+  ['ad_spend', 'صرف الإعلانات', 'money'],
+];
+const RATE_CARDS = [
+  ['confirmation_rate', 'نسبة التأكيد', 'pct'],
+  ['delivery_rate', 'نسبة التسليم', 'pct'],
+  ['cpo', 'تكلفة الأوردر (CPO)', 'money'],
+  ['cpo_confirmed', 'تكلفة الأوردر المتأكد', 'money'],
+];
+
+const FILTER_DEFS = [
+  ['status', 'حالة الأوردر'],
+  ['source', 'المصدر'],
+  ['product_code', 'المنتج'],
+  ['platform', 'المنصة'],
+  ['traffic_source', 'مصدر الزيارة'],
+  ['governorate', 'المحافظة'],
+  ['marketer_code', 'كود المسوّق'],
+];
+
+const STATUS_LABEL = {
+  pending: 'مستني التأكيد', confirmed: 'متأكد', in_progress: 'تحت التنفيذ',
+  delivered: 'اتسلم', returned: 'مرتجع', cancelled: 'ملغي', on_hold: 'معلّق', unknown: 'غير معروف',
+};
+const SOURCE_LABEL = { taager: 'تاجر', safqa: 'صفقة', easyorders: 'EasyOrders', shopzy: 'شوبزي', noqta: 'نقطة', fulfly: 'فول فلاي', sheet: 'شيت', manual: 'يدوي' };
+
+function fmt(value, kind) {
+  if (value === null || value === undefined || value === '') return '—';
+  const n = Number(value);
+  if (kind === 'money') return n.toLocaleString('ar-EG', { maximumFractionDigits: 0 }) + ' ج';
+  if (kind === 'pct') return (n * 100).toFixed(1) + '%';
+  return n.toLocaleString('ar-EG');
+}
+
+function changePill(pct) {
+  if (pct === null || pct === undefined) return '';
+  const n = Number(pct);
+  const dir = n > 0 ? 'up' : n < 0 ? 'down' : 'flat';
+  const arrow = n > 0 ? '▲' : n < 0 ? '▼' : '■';
+  return `<span class="pill pill-${dir}">${arrow} ${Math.abs(n)}%</span>`;
+}
+
+// ---------------------------------------------------------------------
+// الحالة
+// ---------------------------------------------------------------------
+const view = {
+  workspace: null,
+  preset: 'this_month',
+  from: null,
+  to: null,
+  custom: false,
+  filters: {},        // {status:[...], product_code:[...], ...}
+  options: null,
+  dimension: 'product_code',
+};
+
+export async function renderDashboard(container, workspace) {
+  view.workspace = workspace;
+  if (!view.from) { const [f, t] = presetRange(view.preset); view.from = f; view.to = t; }
+
+  container.innerHTML = `
+    <section class="dash">
+      <div id="alerts-area"></div>
+      <div class="filterbar card">
+        <div class="presets" id="presets">
+          ${PRESETS.map(([k, label]) =>
+            `<button class="chip ${k === view.preset && !view.custom ? 'chip-on' : ''}" data-preset="${k}">${label}</button>`
+          ).join('')}
+          <button class="chip ${view.custom ? 'chip-on' : ''}" data-preset="__custom">فترة مخصّصة</button>
+          <button class="chip chip-clear" id="clear-filters">مسح الفلاتر</button>
+        </div>
+        <div class="daterange" id="daterange" ${view.custom ? '' : 'hidden'}>
+          <input type="date" id="from" value="${view.from}" />
+          <span>→</span>
+          <input type="date" id="to" value="${view.to}" />
+          <button class="btn btn-primary btn-sm" id="apply-range">تطبيق</button>
+        </div>
+        <div class="filters" id="filters"></div>
+        <div class="range-label" id="range-label"></div>
+      </div>
+
+      <div id="kpi-area"><div class="loading">جاري الحساب…</div></div>
+
+      <div class="card breakdown">
+        <div class="bd-head">
+          <h2>التقسيم</h2>
+          <div class="bd-tabs" id="bd-tabs">
+            ${[['product_code','المنتج'],['governorate','المحافظة'],['marketer_code','المسوّق'],['status','الحالة'],['platform','المنصة']]
+              .map(([k,l]) => `<button class="tab ${k===view.dimension?'tab-on':''}" data-dim="${k}">${l}</button>`).join('')}
+          </div>
+        </div>
+        <div id="bd-area"><div class="loading">…</div></div>
+      </div>
+
+      <div class="card breakdown">
+        <div class="bd-head"><h2>🎬 تحليل الفنل (الكرياتيف)</h2></div>
+        <div class="table-wrap" id="funnel-area"><div class="loading">…</div></div>
+        <p class="note muted" style="font-size:12.5px">CTR جودة الاستهداف · Hook جودة أول 3 ثواني · LPV% جودة اللينك/اللاندينج · CVR جودة العرض/الصفحة · CPP تكلفة الشراء</p>
+      </div>
+
+      <div class="card breakdown" id="stock-card" hidden>
+        <div class="bd-head"><h2>📦 المخزون وأيام التغطية (DOH)</h2></div>
+        <div class="table-wrap" id="stock-area"></div>
+      </div>
+    </section>`;
+
+  wireControls(container);
+  await Promise.all([loadAlerts(), loadKpis(), loadBreakdown(), loadFunnel(), loadStock(), loadOptions()]);
+}
+
+// ---- المخزون و DOH ----
+async function loadStock() {
+  const card = document.getElementById('stock-card');
+  const area = document.getElementById('stock-area');
+  if (!card || !area) return;
+  const { data, error } = await supabase.rpc('dashboard_stock', { p_workspace: view.workspace.id });
+  if (error || !data || !data.length) { card.hidden = true; return; }
+  card.hidden = false;
+  const dohCls = (d) => d == null ? '' : (d <= 3 ? 'pill-down' : d <= 7 ? '' : 'pill-up');
+  area.innerHTML = `
+    <table>
+      <thead><tr><th>المنتج</th><th>المخزون</th><th>أوردرات/يوم</th><th>أيام التغطية</th></tr></thead>
+      <tbody>
+        ${data.map((r) => `
+          <tr>
+            <td class="k">${esc(r.name || r.product_code)}</td>
+            <td>${r.stock === 0 ? '<span class="pill pill-down">صفر</span>' : fmt(r.stock)}</td>
+            <td>${fmt(r.daily_orders)}</td>
+            <td>${r.doh == null ? '—' : `<span class="pill ${dohCls(r.doh)}">${r.doh} يوم</span>`}</td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+// ---- الفنل ----
+function pct(v) { return v == null ? '—' : (Number(v) * 100).toFixed(1) + '%'; }
+async function loadFunnel() {
+  const area = document.getElementById('funnel-area');
+  if (!area) return;
+  const { data, error } = await supabase.rpc('dashboard_funnel', {
+    p_workspace: view.workspace.id, p_from: view.from, p_to: view.to,
+  });
+  if (error) { area.innerHTML = `<div class="err-box">${esc(error.message)}</div>`; return; }
+  if (!data || !data.length) { area.innerHTML = `<div class="muted empty">مفيش حملات بصرف في الفترة دي — اربط ميتا الأول</div>`; return; }
+  area.innerHTML = `
+    <table>
+      <thead><tr>
+        <th>الحملة</th><th>المنتج</th><th>الصرف</th><th>أوردرات</th>
+        <th>CTR</th><th>Hook</th><th>LPV%</th><th>CVR</th><th>CPP</th>
+      </tr></thead>
+      <tbody>
+        ${data.map((r) => `
+          <tr>
+            <td class="k">${esc(r.campaign_name || r.campaign_id)}</td>
+            <td>${esc(r.product_code || '—')}</td>
+            <td>${fmt(r.spend, 'money')}</td>
+            <td>${fmt(r.real_orders)}</td>
+            <td>${pct(r.ctr)}</td>
+            <td>${pct(r.hook_rate)}</td>
+            <td>${pct(r.lpv_rate)}</td>
+            <td>${pct(r.cvr)}</td>
+            <td>${fmt(r.cpp, 'money')}</td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+// ---- التنبيهات ----
+async function loadAlerts() {
+  const area = document.getElementById('alerts-area');
+  if (!area) return;
+  const { data, error } = await supabase.rpc('dashboard_alerts', { p_workspace: view.workspace.id });
+  if (error || !data || !data.length) { area.innerHTML = ''; return; }
+  const order = { critical: 0, warning: 1 };
+  data.sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9));
+  const icon = (k) => ({ product_loss: '📉', cpp_high: '💸', stock_zero_campaign: '🚨', sync_stale: '🔌' }[k] || '⚠️');
+  area.innerHTML = `
+    <div class="alerts">
+      ${data.map((a) => `
+        <div class="alert alert-${a.severity}">
+          <span class="alert-ic">${icon(a.kind)}</span>
+          <div class="alert-body">
+            <div class="alert-title">${esc(a.title)}</div>
+            <div class="alert-detail">${esc(a.detail)}</div>
+          </div>
+        </div>`).join('')}
+    </div>`;
+}
+
+function wireControls(root) {
+  root.querySelector('#presets').onclick = async (e) => {
+    const btn = e.target.closest('[data-preset]');
+    if (!btn) return;
+    const key = btn.dataset.preset;
+    if (key === '__custom') {
+      view.custom = true;
+      root.querySelector('#daterange').hidden = false;
+    } else {
+      view.custom = false;
+      view.preset = key;
+      [view.from, view.to] = presetRange(key);
+      root.querySelector('#daterange').hidden = true;
+    }
+    root.querySelectorAll('#presets .chip[data-preset]').forEach((c) =>
+      c.classList.toggle('chip-on', c.dataset.preset === (view.custom ? '__custom' : view.preset)));
+    if (!view.custom) await refreshData();
+  };
+
+  root.querySelector('#apply-range').onclick = async () => {
+    const f = root.querySelector('#from').value, t = root.querySelector('#to').value;
+    if (!f || !t) return toast('اختار الفترة', true);
+    if (f > t) return toast('تاريخ البداية بعد النهاية', true);
+    view.from = f; view.to = t;
+    await refreshData();
+  };
+
+  root.querySelector('#clear-filters').onclick = async () => {
+    view.filters = {};
+    renderFilters(root);
+    await refreshData();
+  };
+
+  root.querySelector('#bd-tabs').onclick = async (e) => {
+    const btn = e.target.closest('[data-dim]');
+    if (!btn) return;
+    view.dimension = btn.dataset.dim;
+    root.querySelectorAll('#bd-tabs .tab').forEach((t) => t.classList.toggle('tab-on', t.dataset.dim === view.dimension));
+    await loadBreakdown();
+  };
+
+  renderFilters(root);
+}
+
+async function refreshData() {
+  updateRangeLabel();
+  await Promise.all([loadKpis(), loadBreakdown(), loadFunnel(), loadStock(), loadOptions()]);
+}
+
+function updateRangeLabel() {
+  const el = document.getElementById('range-label');
+  if (el) el.textContent = `📅 ${view.from} → ${view.to}`;
+}
+
+// ---- الكروت ----
+async function loadKpis() {
+  updateRangeLabel();
+  const area = document.getElementById('kpi-area');
+  const { data, error } = await supabase.rpc('dashboard_kpis', {
+    p_workspace: view.workspace.id, p_from: view.from, p_to: view.to, p_filters: view.filters,
+  });
+  if (error) { area.innerHTML = `<div class="err-box">${esc(error.message)}</div>`; return; }
+  const cur = data.current || {}, chg = data.change_pct || {};
+
+  const group = (title, cards) => `
+    <h3 class="group-title">${title}</h3>
+    <div class="kpi-grid">
+      ${cards.map(([k, label, kind]) => `
+        <div class="kpi">
+          <div class="kpi-label">${label}</div>
+          <div class="kpi-value">${fmt(cur[k], kind)}</div>
+          ${changePill(chg[k])}
+        </div>`).join('')}
+    </div>`;
+
+  area.innerHTML = group('📦 الأوردرات', ORDER_CARDS) + group('💰 الأرباح', PROFIT_CARDS) + group('🎯 المؤشرات', RATE_CARDS);
+}
+
+// ---- التقسيم ----
+async function loadBreakdown() {
+  const area = document.getElementById('bd-area');
+  const { data, error } = await supabase.rpc('dashboard_breakdown', {
+    p_workspace: view.workspace.id, p_from: view.from, p_to: view.to,
+    p_dimension: view.dimension, p_filters: view.filters,
+  });
+  if (error) { area.innerHTML = `<div class="err-box">${esc(error.message)}</div>`; return; }
+  if (!data.length) { area.innerHTML = `<div class="muted empty">مفيش بيانات في الفترة دي</div>`; return; }
+
+  const isStatus = view.dimension === 'status';
+  const isSource = view.dimension === 'source';
+  const label = (k) => isStatus ? (STATUS_LABEL[k] || k) : isSource ? (SOURCE_LABEL[k] || k) : k;
+
+  area.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>${{product_code:'المنتج',governorate:'المحافظة',marketer_code:'المسوّق',status:'الحالة',platform:'المنصة'}[view.dimension]}</th>
+          <th>أوردرات</th><th>متأكد</th><th>متسلّم</th><th>مرتجع</th>
+          <th>ربح المتسلّم</th><th>CR</th><th>DR</th><th>صرف</th>
+        </tr></thead>
+        <tbody>
+          ${data.map((r) => `
+            <tr>
+              <td class="k">${esc(label(r.key) || '(فاضي)')}</td>
+              <td>${fmt(r.orders)}</td>
+              <td>${fmt(r.confirmed)}</td>
+              <td>${fmt(r.delivered)}</td>
+              <td>${fmt(r.returned)}</td>
+              <td>${fmt(r.profit_delivered, 'money')}</td>
+              <td>${r.confirmation_rate == null ? '—' : fmt(r.confirmation_rate, 'pct')}</td>
+              <td>${r.delivery_rate == null ? '—' : fmt(r.delivery_rate, 'pct')}</td>
+              <td>${fmt(r.ad_spend, 'money')}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+// ---- الفلاتر ----
+async function loadOptions() {
+  const { data, error } = await supabase.rpc('filter_options', {
+    p_workspace: view.workspace.id, p_from: view.from, p_to: view.to,
+  });
+  if (error) return;
+  view.options = data;
+  renderFilters(document);
+}
+
+function renderFilters(root) {
+  const host = (root.getElementById ? root : document).getElementById('filters');
+  if (!host) return;
+  const opt = view.options || {};
+  host.innerHTML = FILTER_DEFS.map(([key, label]) => {
+    let values = [];
+    if (key === 'product_code') values = (opt.product || []).map((p) => ({ v: p.code, t: p.name || p.code }));
+    else values = (opt[key] || []).map((v) => ({ v, t: labelFor(key, v) }));
+    const active = view.filters[key] || [];
+    if (!values.length && !active.length) return '';
+    return `
+      <details class="filter ${active.length ? 'has-active' : ''}">
+        <summary>${label}${active.length ? ` <b>(${active.length})</b>` : ''}</summary>
+        <div class="filter-opts">
+          ${values.map((o) => `
+            <label><input type="checkbox" data-filter="${key}" value="${esc(o.v)}" ${active.includes(String(o.v)) ? 'checked' : ''}/> ${esc(o.t)}</label>
+          `).join('') || '<span class="muted">—</span>'}
+        </div>
+      </details>`;
+  }).join('');
+
+  host.querySelectorAll('input[data-filter]').forEach((inp) => {
+    inp.onchange = async () => {
+      const key = inp.dataset.filter, val = inp.value;
+      const set = new Set(view.filters[key] || []);
+      inp.checked ? set.add(val) : set.delete(val);
+      if (set.size) view.filters[key] = [...set]; else delete view.filters[key];
+      await Promise.all([loadKpis(), loadBreakdown()]);
+    };
+  });
+}
+
+function labelFor(key, v) {
+  if (key === 'status') return STATUS_LABEL[v] || v;
+  if (key === 'source') return SOURCE_LABEL[v] || v;
+  return v;
+}
