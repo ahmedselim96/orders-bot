@@ -1,2 +1,0 @@
-sellytiq-web
-auto-deploy check: 2026-12-09T19:30:24Z
