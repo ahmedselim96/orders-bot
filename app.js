@@ -78,9 +78,21 @@ function renderAuth(mode = 'login') {
       </form>
       <p class="muted switch">${isLogin ? 'معندكش حساب؟' : 'عندك حساب؟'}
         <button class="link" type="button" id="switch-mode">${isLogin ? 'اعمل حساب' : 'سجّل دخول'}</button></p>
+      ${isLogin ? '<p class="muted switch"><button class="link" type="button" id="forgot">نسيت الباسورد؟</button></p>' : ''}
     </section>`;
 
   document.getElementById('switch-mode').onclick = () => renderAuth(isLogin ? 'signup' : 'login');
+  const forgotBtn = document.getElementById('forgot');
+  if (forgotBtn) forgotBtn.onclick = async () => {
+    const email = (document.querySelector('#auth-form [name=email]')?.value || '').trim();
+    if (!email) return toast('اكتب إيميلك فوق الأول، وبعدين دوس نسيت الباسورد.', true);
+    forgotBtn.disabled = true;
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+      if (error) throw error;
+      toast('بعتنالك رابط على الإيميل. افتحه (وبُص في السبام) وحط باسورد جديد.');
+    } catch (err) { toast(arabicError(err), true); } finally { forgotBtn.disabled = false; }
+  };
   document.getElementById('auth-form').onsubmit = async (e) => {
     e.preventDefault();
     const form = e.currentTarget;
@@ -97,6 +109,39 @@ function renderAuth(mode = 'login') {
         if (!data.session) { toast('اتعمل الحساب. افتح الإيميل وأكّد، وبعدين سجّل دخول.'); renderAuth('login'); }
       }
     } catch (err) { toast(arabicError(err), true); } finally { btn.disabled = false; }
+  };
+}
+
+// إعادة تعيين الباسورد (بعد الضغط على رابط الإيميل)
+function renderResetPassword() {
+  wsSelect.classList.add('hidden');
+  logoutBtn.classList.add('hidden');
+  nav.classList.add('hidden');
+  app.innerHTML = `
+    <section class="card auth-card">
+      <h1>باسورد جديد</h1>
+      <p class="muted">اكتب باسورد جديد تفتكره.</p>
+      <form id="reset-form" class="form" novalidate>
+        <label>الباسورد الجديد<input name="password" type="password" required minlength="8" autocomplete="new-password" /></label>
+        <label>تأكيد الباسورد<input name="confirm" type="password" required minlength="8" autocomplete="new-password" /></label>
+        <button class="btn btn-primary" type="submit">حفظ الباسورد</button>
+      </form>
+    </section>`;
+  document.getElementById('reset-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    const p = f.password.value, c = f.confirm.value;
+    if (p.length < 8) return toast('الباسورد لازم 8 حروف أو أكتر.', true);
+    if (p !== c) return toast('الباسوردان مش زي بعض.', true);
+    const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+    try {
+      const { error } = await supabase.auth.updateUser({ password: p });
+      if (error) throw error;
+      toast('اتغيّر الباسورد. أهلاً بيك.');
+      try { history.replaceState(null, '', window.location.pathname); } catch (_e) {}
+      state.page = 'dashboard';
+      await route();
+    } catch (err) { toast(arabicError(err), true); btn.disabled = false; }
   };
 }
 
@@ -323,7 +368,13 @@ wsSelect.onchange = async () => {
 logoutBtn.onclick = () => supabase.auth.signOut();
 
 let initialized = false;
-supabase.auth.onAuthStateChange((_event, session) => {
+supabase.auth.onAuthStateChange((event, session) => {
+  if (event === 'PASSWORD_RECOVERY') {
+    state.user = session?.user ?? null;
+    initialized = true;
+    setTimeout(renderResetPassword, 0);
+    return;
+  }
   const newUser = session?.user ?? null;
   const changed = newUser?.id !== state.user?.id;
   state.user = newUser;
