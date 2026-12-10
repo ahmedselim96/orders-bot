@@ -148,6 +148,12 @@ export async function renderDashboard(container, workspace) {
         <p class="note muted" style="font-size:12.5px">CTR جودة الاستهداف · Hook جودة أول 3 ثواني · LPV% جودة اللينك/اللاندينج · CVR جودة العرض/الصفحة · CPP تكلفة الشراء</p>
       </div>
 
+      <div class="card breakdown" id="recon-card" hidden>
+        <div class="bd-head"><h2>🔎 تسوية EasyOrders <span id="recon-count" class="pill"></span></h2></div>
+        <div class="table-wrap" id="recon-area"></div>
+        <p class="note muted" style="font-size:12.5px">أوردرات اتعملت في إيزي أوردر وماوصلتش نقطة بعد فترة سماح — راجعها مع الفلفلمنت.</p>
+      </div>
+
       <div class="card breakdown" id="stock-card" hidden>
         <div class="bd-head"><h2>📦 المخزون وأيام التغطية (DOH)</h2></div>
         <div class="table-wrap" id="stock-area"></div>
@@ -155,7 +161,64 @@ export async function renderDashboard(container, workspace) {
     </section>`;
 
   wireControls(container);
-  await Promise.all([loadAlerts(), loadKpis(), loadBreakdown(), loadFunnel(), loadStock(), loadOptions()]);
+  await Promise.all([loadAlerts(), loadKpis(), loadBreakdown(), loadFunnel(), loadStock(), loadReconciliation(), loadOptions()]);
+}
+
+// ---- تسوية EasyOrders (أوردرات ماوصلتش نقطة) ----
+async function loadReconciliation() {
+  const card = document.getElementById('recon-card');
+  const area = document.getElementById('recon-area');
+  const countEl = document.getElementById('recon-count');
+  if (!card || !area) return;
+
+  // لو مفيش أي أوردرات EasyOrders (المصدر مش مربوط) نخفي الكارت
+  const { count: eoCount, error: cErr } = await supabase
+    .from('easyorders_orders')
+    .select('short_id', { count: 'exact', head: true })
+    .eq('workspace_id', view.workspace.id);
+  if (cErr || !eoCount) { card.hidden = true; return; }
+
+  // نحدّث الكشف (أفضل جهد — لو فشل بنكمّل بالموجود)
+  try { await supabase.rpc('detect_dropped_noqta', { p_workspace: view.workspace.id, p_window_days: 90 }); } catch (_e) { /* الكرون بيحدّث كل ساعة */ }
+
+  const { data, error } = await supabase
+    .from('easyorders_orders')
+    .select('short_id, phone, government, total_cost, status, utm_source, created_at_src, synced_at')
+    .eq('workspace_id', view.workspace.id)
+    .eq('dropped', true)
+    .order('synced_at', { ascending: false })
+    .limit(100);
+  if (error) { card.hidden = true; return; }
+
+  card.hidden = false;
+  if (countEl) {
+    countEl.textContent = data.length ? `${data.length} ضايع` : 'صفر';
+    countEl.className = 'pill ' + (data.length ? 'pill-down' : 'pill-up');
+  }
+  if (!data.length) {
+    area.innerHTML = `<div class="muted empty">مفيش أوردرات ضايعة — كل أوردرات إيزي أوردر وصلت نقطة ✅</div>`;
+    return;
+  }
+  const d = (r) => (r.created_at_src || r.synced_at || '').slice(0, 10) || '—';
+  area.innerHTML = `
+    <table>
+      <thead><tr>
+        <th>رقم الأوردر</th><th>المبلغ</th><th>الحالة في إيزي أوردر</th>
+        <th>المحافظة</th><th>التليفون</th><th>المصدر</th><th>التاريخ</th>
+      </tr></thead>
+      <tbody>
+        ${data.map((r) => `
+          <tr>
+            <td class="k">${esc(r.short_id || '—')}</td>
+            <td>${fmt(r.total_cost, 'money')}</td>
+            <td>${esc(r.status || '—')}</td>
+            <td>${esc(r.government || '—')}</td>
+            <td>${esc(r.phone || '—')}</td>
+            <td>${esc(r.utm_source || '—')}</td>
+            <td>${esc(d(r))}</td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
 }
 
 // ---- المخزون و DOH ----
