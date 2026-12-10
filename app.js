@@ -3,6 +3,7 @@ import { SUPABASE_URL } from './config.js';
 import { renderDashboard } from './dashboard.js';
 import { renderTreasury } from './treasury.js';
 import { renderTrials } from './trials.js';
+import { renderProducts } from './products.js';
 
 const app = document.getElementById('app');
 const wsSelect = document.getElementById('workspace-select');
@@ -348,6 +349,7 @@ async function route() {
   renderNav();
   if (state.page === 'integrations') await renderIntegrations();
   else if (state.page === 'treasury') await renderTreasury(app, state.currentWs);
+  else if (state.page === 'products') await renderProducts(app, state.currentWs);
   else if (state.page === 'trials') await renderTrials(app, state.currentWs);
   else await renderDashboard(app, state.currentWs);
 }
