@@ -258,3 +258,7 @@ tbody tr:hover { background: var(--bg); }
   .kpi-value { font-size: 21px; }
   .nav button { padding: 7px 10px; }
 }
+
+/* أرقام موجبة / سالبة */
+td.pos { color: var(--primary); }
+td.neg { color: var(--danger); }

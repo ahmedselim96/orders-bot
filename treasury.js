@@ -33,10 +33,11 @@ let partnersCache = [];
 export async function renderTreasury(container, workspace) {
   container.innerHTML = `<section class="dash"><div class="loading">جاري تحميل الخزنة…</div></section>`;
 
-  const [bal, wallet, partners] = await Promise.all([
+  const [bal, wallet, partners, profits] = await Promise.all([
     supabase.rpc('treasury_balances', { p_workspace: workspace.id }),
     supabase.rpc('wallet_summary', { p_workspace: workspace.id }),
     supabase.rpc('partner_shares', { p_workspace: workspace.id }),
+    supabase.rpc('partner_profit_shares', { p_workspace: workspace.id }),
   ]);
 
   if (bal.error) {
@@ -45,7 +46,7 @@ export async function renderTreasury(container, workspace) {
     return;
   }
 
-  const b = bal.data || {}, w = wallet.data || {}, ps = partners.data || [];
+  const b = bal.data || {}, w = wallet.data || {}, ps = partners.data || [], pp = profits.data || [];
   partnersCache = ps;
 
   const { data: entries } = await supabase
@@ -116,11 +117,7 @@ export async function renderTreasury(container, workspace) {
 
       <div class="card breakdown">
         <div class="bd-head"><h2>الشركاء</h2></div>
-        ${ps.length ? `<div class="table-wrap"><table>
-          <thead><tr><th>الشريك</th><th>النسبة</th><th>رأس المال</th><th>المسحوبات</th><th>الصافي</th></tr></thead>
-          <tbody>${ps.map((p) => `<tr><td class="k">${esc(p.name)}</td><td>${p.current_weight}</td>
-            <td>${money(p.capital_in)}</td><td>${money(p.withdrawals)}</td><td class="pos">${money(p.net)}</td></tr>`).join('')}</tbody>
-        </table></div>` : `<div class="muted empty">مفيش شركاء</div>`}
+        ${pp.length ? partnersTable(pp) : ps.length ? `<div class="muted">${esc(profits.error ? profits.error.message : '')}</div>` : `<div class="muted empty">مفيش شركاء</div>`}
         <form id="partner-form" class="form ledger-form" style="margin-top:12px">
           <div class="lf-grid">
             <label>شريك جديد<input name="name" type="text" maxlength="60" placeholder="الاسم" required /></label>
@@ -134,6 +131,27 @@ export async function renderTreasury(container, workspace) {
 
   wireLedgerForm(container, workspace);
   wireUpload(container, workspace);
+}
+
+// جدول الشركاء: رأس المال + نصيب كل شريك من الربح الصافي (بالفترات) − السحوبات
+function partnersTable(pp) {
+  const sum = (k) => pp.reduce((a, p) => a + Number(p[k] || 0), 0);
+  const cls = (v) => (Number(v) < 0 ? 'neg' : 'pos');
+  return `<p class="muted" style="margin:0 0 10px">الربح الصافي = ربح الأوردرات المتسلّمة − صرف الإعلانات − مصاريف التشغيل، وربح كل يوم بيتقسم على الشركاء اللي كانوا موجودين فيه حسب نسبة كل واحد.</p>
+    <div class="table-wrap"><table>
+    <thead><tr><th>الشريك</th><th>النسبة الحالية</th><th>رأس المال</th><th>نصيبه من الربح</th><th>سحوباته</th><th>الرصيد</th><th>الرصيد المتوقع</th></tr></thead>
+    <tbody>${pp.map((p) => `<tr>
+      <td class="k">${esc(p.name)}<div class="muted" style="margin:0;font-weight:400;font-size:12px">من ${esc(p.join_date)}${p.leave_date ? ' لحد ' + esc(p.leave_date) : ''}</div></td>
+      <td>${Number(p.current_pct)}%</td>
+      <td>${money(p.capital_in)}</td>
+      <td class="${cls(p.profit_share)}">${money(p.profit_share)}</td>
+      <td>${money(p.withdrawals)}</td>
+      <td><b>${money(p.balance)}</b></td>
+      <td>${money(p.expected_balance)}</td></tr>`).join('')}
+      <tr><td class="k">الإجمالي</td><td></td><td><b>${money(sum('capital_in'))}</b></td><td><b>${money(sum('profit_share'))}</b></td>
+      <td><b>${money(sum('withdrawals'))}</b></td><td><b>${money(sum('balance'))}</b></td><td><b>${money(sum('expected_balance'))}</b></td></tr>
+    </tbody></table></div>
+    <p class="muted" style="margin:10px 0 0;font-size:12px">الرصيد = رأس المال + نصيبه من الربح − سحوباته. "المتوقع" بيضيف نصيبه من ربح الأوردرات اللي في الطريق (متأكدة / تحت التنفيذ).</p>`;
 }
 
 // ---------------------------------------------------------------------
