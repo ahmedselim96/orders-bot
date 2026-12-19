@@ -33,11 +33,12 @@ let partnersCache = [];
 export async function renderTreasury(container, workspace) {
   container.innerHTML = `<section class="dash"><div class="loading">جاري تحميل الخزنة…</div></section>`;
 
-  const [bal, wallet, partners, profits] = await Promise.all([
+  const [bal, wallet, partners, profits, where] = await Promise.all([
     supabase.rpc('treasury_balances', { p_workspace: workspace.id }),
     supabase.rpc('wallet_summary', { p_workspace: workspace.id }),
     supabase.rpc('partner_shares', { p_workspace: workspace.id }),
     supabase.rpc('partner_profit_shares', { p_workspace: workspace.id }),
+    supabase.rpc('profit_whereabouts', { p_workspace: workspace.id }),
   ]);
 
   if (bal.error) {
@@ -67,6 +68,8 @@ export async function renderTreasury(container, workspace) {
           ${Number(b.unassigned) ? `<div class="kpi"><div class="kpi-label">غير مخصّص</div><div class="kpi-value">${money(b.unassigned)}</div></div>` : ''}
         </div>
       </div>
+
+      ${where.data ? whereCard(where.data) : ''}
 
       ${w && (w.withdrawals_received || w.withdrawals_pending) ? `
       <div>
@@ -131,6 +134,28 @@ export async function renderTreasury(container, workspace) {
 
   wireLedgerForm(container, workspace);
   wireUpload(container, workspace);
+}
+
+// كارت "الربح فين": رأس المال + الربح الصافي = الكاش + البضاعة + اللي عند المزوّدين + رصيد الإعلانات
+function whereCard(d) {
+  const row = (label, v, hint, strong) => `<tr><td class="k">${label}${hint ? `<div class="muted" style="margin:0;font-weight:400;font-size:12px">${hint}</div>` : ''}</td>
+    <td class="${Number(v) < 0 ? 'neg' : ''}">${strong ? `<b>${money(v)}</b>` : money(v)}</td></tr>`;
+  return `<div class="card breakdown">
+    <div class="bd-head"><h2>💡 الربح فين؟</h2></div>
+    <p class="muted" style="margin:0 0 10px">الربح مش كله كاش في البنك: جزء منه بضاعة في المخزن، وجزء لسه عند شركة الشحن، وجزء رصيد في أكونتات الإعلانات.</p>
+    <div class="table-wrap"><table><tbody>
+      ${row('رأس المال', d.capital)}
+      ${row('+ صافي ربح الشراكة', d.profit, 'المتسلّم − المرتجع − الإعلانات − المصاريف')}
+      ${Number(d.withdrawals) ? row('− سحوبات الشركاء', -d.withdrawals) : ''}
+      ${row('= المفروض يكون معاكم', d.should_have, '', true)}
+      <tr><td colspan="2" class="muted" style="padding-top:14px">موزّع على:</td></tr>
+      ${row('💰 كاش في الخزنة', d.cash, 'البنك + المحفظة')}
+      ${row('📦 بضاعة في المخزن', d.stock, `بالتكلفة: مشتريات ${money(d.purchases)} − تكلفة المتسلّم ${money(d.cogs_delivered)}`)}
+      ${row('🚚 لسه عند نقطة', d.noqta, 'تقديري: صافي المتسلّم والمرتجع − اللي اتحوّل')}
+      ${row('📣 رصيد في أكونتات الإعلانات', d.ads_balance, 'اللي اتشحن − اللي اتصرف فعلًا')}
+      ${row('⚖️ فروقات وتسويات', d.other, 'تسويات شوبزي المقفولة، شحن أوردرات في الطريق، تقريب')}
+    </tbody></table></div>
+  </div>`;
 }
 
 // جدول الشركاء: رأس المال + نصيب كل شريك من الربح الصافي (بالفترات) − السحوبات
