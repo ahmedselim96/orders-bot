@@ -143,6 +143,12 @@ export async function renderDashboard(container, workspace) {
       </div>
 
       <div class="card breakdown">
+        <div class="bd-head"><h2>📊 أداء المنتجات (بعد الإعلانات)</h2></div>
+        <div class="table-wrap" id="score-area"><div class="loading">…</div></div>
+        <p class="note muted" style="font-size:12.5px">CR = المتأكد ÷ كل الأوردرات · DR = المتسلّم ÷ (المتسلّم + المرتجع) · CPO صرف ÷ أوردر · CPP صرف ÷ أوردر متأكد · CPD صرف ÷ متسلّم · الصافي = ربح المتسلّم − خسارة المرتجع − الإعلانات (قبل المصاريف العامة). الأوردرات بتاريخ الطلب والصرف بتاريخه.</p>
+      </div>
+
+      <div class="card breakdown">
         <div class="bd-head"><h2>🎬 تحليل الفنل (الكرياتيف)</h2></div>
         <div class="table-wrap" id="funnel-area"><div class="loading">…</div></div>
         <p class="note muted" style="font-size:12.5px">CTR جودة الاستهداف · Hook جودة أول 3 ثواني · LPV% جودة اللينك/اللاندينج · CVR جودة العرض/الصفحة · CPP تكلفة الشراء</p>
@@ -161,7 +167,7 @@ export async function renderDashboard(container, workspace) {
     </section>`;
 
   wireControls(container);
-  await Promise.all([loadAlerts(), loadKpis(), loadBreakdown(), loadFunnel(), loadStock(), loadReconciliation(), loadOptions()]);
+  await Promise.all([loadAlerts(), loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadStock(), loadReconciliation(), loadOptions()]);
 }
 
 // ---- تسوية EasyOrders (أوردرات ماوصلتش نقطة) ----
@@ -278,6 +284,44 @@ async function loadFunnel() {
     </table>`;
 }
 
+// ---- أداء المنتجات ----
+async function loadScore() {
+  const area = document.getElementById('score-area');
+  if (!area) return;
+  const { data, error } = await supabase.rpc('product_scorecard', {
+    p_workspace: view.workspace.id, p_from: view.from, p_to: view.to,
+  });
+  if (error) { area.innerHTML = `<div class="err-box">${esc(error.message)}</div>`; return; }
+  const rows = (data || []).filter((r) => Number(r.orders) || Number(r.spend));
+  if (!rows.length) { area.innerHTML = `<div class="muted empty">مفيش بيانات في الفترة دي</div>`; return; }
+  const sum = (k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
+  const t = { orders: sum('orders'), confirmed: sum('confirmed'), in_transit: sum('in_transit'), delivered: sum('delivered'),
+    returned: sum('returned'), spend: sum('spend'), profit_orders: sum('profit_orders'), net_after_ads: sum('net_after_ads') };
+  const div = (a, b) => (b ? a / b : null);
+  t.cr = div(t.confirmed, t.orders); t.dr = div(t.delivered, t.delivered + t.returned);
+  t.cpo = div(t.spend, t.orders); t.cpp = div(t.spend, t.confirmed); t.cpd = div(t.spend, t.delivered);
+  t.net_per_delivered = div(t.net_after_ads, t.delivered);
+  const m = (v) => (v == null || !isFinite(v) ? '—' : fmt(v, 'money'));
+  const line = (r, total) => `
+    <tr${total ? ' style="font-weight:700;border-top:2px solid var(--border, #ddd)"' : ''}>
+      <td class="k">${esc(total ? 'الإجمالي' : r.product)}</td>
+      <td>${fmt(r.orders)}</td><td>${fmt(r.confirmed)}</td><td>${fmt(r.in_transit)}</td>
+      <td>${fmt(r.delivered)}</td><td>${fmt(r.returned)}</td>
+      <td>${pct(r.cr)}</td><td>${pct(r.dr)}</td>
+      <td>${m(r.spend)}</td><td>${Number(r.orders) ? m(r.cpo) : '—'}</td><td>${Number(r.confirmed) ? m(r.cpp) : '—'}</td><td>${Number(r.delivered) ? m(r.cpd) : '—'}</td>
+      <td class="${Number(r.net_after_ads) < 0 ? 'neg' : 'pos'}">${m(r.net_after_ads)}</td>
+      <td>${Number(r.delivered) ? m(r.net_per_delivered) : '—'}</td>
+    </tr>`;
+  area.innerHTML = `
+    <table>
+      <thead><tr>
+        <th>المنتج</th><th>أوردرات</th><th>متأكد</th><th>في الطريق</th><th>متسلّم</th><th>مرتجع</th>
+        <th>CR</th><th>DR</th><th>الصرف</th><th>CPO</th><th>CPP</th><th>CPD</th><th>الصافي بعد الإعلانات</th><th>صافي/متسلّم</th>
+      </tr></thead>
+      <tbody>${rows.map((r) => line(r)).join('')}${line(t, true)}</tbody>
+    </table>`;
+}
+
 // ---- التنبيهات ----
 async function loadAlerts() {
   const area = document.getElementById('alerts-area');
@@ -346,7 +390,7 @@ function wireControls(root) {
 
 async function refreshData() {
   updateRangeLabel();
-  await Promise.all([loadKpis(), loadBreakdown(), loadFunnel(), loadStock(), loadOptions()]);
+  await Promise.all([loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadStock(), loadOptions()]);
 }
 
 function updateRangeLabel() {

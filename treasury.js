@@ -63,6 +63,12 @@ export async function renderTreasury(container, workspace) {
     .eq('workspace_id', workspace.id)
     .order('status').order('claim_date', { ascending: false });
 
+  const { data: transit } = await supabase
+    .from('ledger_entries')
+    .select('id, entry_date, amount, fee, product_code, note')
+    .eq('workspace_id', workspace.id).eq('type', 'purchase').eq('received', false)
+    .order('entry_date');
+
   const { data: entries } = await supabase
     .from('ledger_entries')
     .select('id, entry_date, type, amount, fee, holder, to_holder, partner_id, note')
@@ -83,6 +89,8 @@ export async function renderTreasury(container, workspace) {
       </div>
 
       ${where.data ? whereCard(where.data) : ''}
+
+      ${(transit || []).length ? transitCard(transit) : ''}
 
       ${(claims || []).length ? claimsCard(claims) : ''}
 
@@ -118,6 +126,7 @@ export async function renderTreasury(container, workspace) {
               <select name="partner_id"><option value="">—</option>${ps.map((p) => `<option value="${esc(p.partner_id)}">${esc(p.name)}</option>`).join('')}</select>
             </label>
             <label class="lf-note">ملاحظة<input name="note" type="text" maxlength="120" /></label>
+            <label id="lf-received-wrap" hidden style="flex-direction:row;align-items:center;gap:6px"><input name="not_received" type="checkbox" /> البضاعة لسه ما وصلتش المخزن</label>
           </div>
           <button class="btn btn-primary" type="submit">إضافة</button>
         </form>
@@ -151,6 +160,14 @@ export async function renderTreasury(container, workspace) {
 
   wireLedgerForm(container, workspace);
   wireClaims(container, workspace);
+  container.querySelectorAll('.transit-arrived').forEach((b) => {
+    b.onclick = async () => {
+      const { error } = await supabase.from('ledger_entries').update({ received: true }).eq('id', b.dataset.id);
+      if (error) return toast(arabicError(error), true);
+      toast('اتسجّلت إنها وصلت المخزن.');
+      renderTreasury(container, workspace);
+    };
+  });
   wireIssue(container, workspace, prodList || []);
   wireUpload(container, workspace);
 }
@@ -169,12 +186,28 @@ function whereCard(d) {
       ${row('= المفروض يكون معاكم', d.should_have, '', true)}
       <tr><td colspan="2" class="muted" style="padding-top:14px">موزّع على:</td></tr>
       ${row('💰 كاش في الخزنة', d.cash, 'البنك + المحفظة')}
+      ${Number(d.goods_in_transit) ? row('🚢 بضاعة في الطريق', d.goods_in_transit, 'اتدفع تمنها ولسه ما وصلتش المخزن') : ''}
       ${row('📦 بضاعة في المخزن', d.stock, `بالتكلفة: مشتريات ${money(d.purchases)} − تكلفة المتسلّم ${money(d.cogs_delivered)}${Number(d.writeoffs) ? ` − تالف ${money(d.writeoffs)}` : ''}`)}
       ${Number(d.claims) ? row('🧾 مستحقات عند المزوّدين', d.claims, 'مرتجع في الطريق + متسلّم مش محصّل + ناقص (من الجرد)') : ''}
       ${row('🚚 لسه عند نقطة', d.noqta, 'تقديري: صافي المتسلّم والمرتجع − اللي اتحوّل')}
       ${row('📣 رصيد في أكونتات الإعلانات', d.ads_balance, 'اللي اتشحن − اللي اتصرف فعلًا')}
       ${row('⚖️ فروقات وتسويات', d.other, 'تسويات شوبزي المقفولة، شحن أوردرات في الطريق، تقريب')}
     </tbody></table></div>
+  </div>`;
+}
+
+// بضاعة اتدفع تمنها ولسه ما وصلتش
+function transitCard(rows) {
+  const total = rows.reduce((a, r) => a + Number(r.amount || 0) + Number(r.fee || 0), 0);
+  return `<div class="card breakdown">
+    <div class="bd-head"><h2>🚢 بضاعة في الطريق (اتدفعت ولسه ما وصلتش)</h2></div>
+    <p class="muted" style="margin:0 0 10px">الإجمالي: ${money(total)}. أول ما توصل المخزن دوس "وصلت".</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>تاريخ الدفع</th><th>المنتج</th><th>المبلغ</th><th>ملاحظة</th><th></th></tr></thead>
+      <tbody>${rows.map((r) => `<tr><td>${esc(r.entry_date)}</td><td class="k">${esc(r.product_code || '—')}</td>
+        <td>${money(Number(r.amount) + Number(r.fee || 0))}</td><td>${esc(r.note || '')}</td>
+        <td><button class="btn btn-ghost transit-arrived" data-id="${esc(r.id)}" type="button">وصلت</button></td></tr>`).join('')}</tbody>
+    </table></div>
   </div>`;
 }
 
@@ -546,6 +579,7 @@ function wireLedgerForm(root, workspace) {
     const t = typeSel.value;
     toWrap.hidden = t !== 'transfer';
     partnerWrap.hidden = !(t === 'partner_withdrawal' || t === 'capital');
+    form.querySelector('#lf-received-wrap').hidden = t !== 'purchase';
   };
   typeSel.onchange = syncFields;
   syncFields();
@@ -565,6 +599,7 @@ function wireLedgerForm(root, workspace) {
       to_holder: v.type === 'transfer' ? v.to_holder : null,
       partner_id: (v.type === 'partner_withdrawal' || v.type === 'capital') && v.partner_id ? v.partner_id : null,
       note: v.note || null,
+      received: !(v.type === 'purchase' && v.not_received),
     };
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
     const { error } = await supabase.from('ledger_entries').insert(row);
