@@ -50,6 +50,12 @@ export async function renderTreasury(container, workspace) {
   const b = bal.data || {}, w = wallet.data || {}, ps = partners.data || [], pp = profits.data || [];
   partnersCache = ps;
 
+  const { data: claims } = await supabase
+    .from('provider_claims')
+    .select('id, source, product_name, kind, qty, unit_value, amount, status, settled_by, settled_date, claim_date')
+    .eq('workspace_id', workspace.id)
+    .order('status').order('claim_date', { ascending: false });
+
   const { data: entries } = await supabase
     .from('ledger_entries')
     .select('id, entry_date, type, amount, fee, holder, to_holder, partner_id, note')
@@ -70,6 +76,8 @@ export async function renderTreasury(container, workspace) {
       </div>
 
       ${where.data ? whereCard(where.data) : ''}
+
+      ${(claims || []).length ? claimsCard(claims) : ''}
 
       ${w && (w.withdrawals_received || w.withdrawals_pending) ? `
       <div>
@@ -133,6 +141,7 @@ export async function renderTreasury(container, workspace) {
     </section>`;
 
   wireLedgerForm(container, workspace);
+  wireClaims(container, workspace);
   wireUpload(container, workspace);
 }
 
@@ -157,6 +166,62 @@ function whereCard(d) {
       ${row('⚖️ فروقات وتسويات', d.other, 'تسويات شوبزي المقفولة، شحن أوردرات في الطريق، تقريب')}
     </tbody></table></div>
   </div>`;
+}
+
+// مستحقات عند المزوّدين (من الجرد): قفلها لما تتسوّى
+const CLAIM_KIND = { return_in_transit: 'مرتجع في شركة الشحن', delivered_uncollected: 'اتوصل ومش محصّل', missing: 'ناقص' };
+const CLAIM_SETTLED = { goods: 'رجعت بضاعة', cash: 'اتدفعت فلوس', written_off: 'اتشطب (خسارة)' };
+const SOURCE_LABEL = { shopzy: 'شوبزي', noqta: 'نقطة' };
+
+function claimsCard(claims) {
+  const open = claims.filter((c) => c.status === 'open');
+  const closed = claims.filter((c) => c.status !== 'open');
+  const total = open.reduce((a, c) => a + Number(c.amount || 0), 0);
+  return `<div class="card breakdown">
+    <div class="bd-head"><h2>🧾 مستحقات عند المزوّدين</h2></div>
+    <p class="muted" style="margin:0 0 10px">المفتوح: ${money(total)}. لما المستحق يتسوّى اختار اتسوّى إزاي: لو اتدفع فلوس بيتسجل وارد في الخزنة تلقائي، ولو اتشطب بيتخصم من ربح الشراكة.</p>
+    ${open.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>المزوّد</th><th>المنتج</th><th>النوع</th><th>العدد</th><th>القيمة</th><th>اتسوّى إزاي</th><th>المبلغ اللي وصل</th><th></th></tr></thead>
+      <tbody>${open.map((c) => `<tr data-claim="${esc(c.id)}">
+        <td>${esc(SOURCE_LABEL[c.source] || c.source)}</td><td class="k">${esc(c.product_name)}</td>
+        <td>${esc(CLAIM_KIND[c.kind] || c.kind)}</td><td>${Number(c.qty)}</td><td>${money(c.amount)}</td>
+        <td><select class="claim-how">${Object.entries(CLAIM_SETTLED).map(([k, l]) => `<option value="${k}"${k === 'cash' ? ' selected' : ''}>${l}</option>`).join('')}</select></td>
+        <td><input class="claim-amount" type="number" step="0.01" min="0" value="${Number(c.amount)}" style="max-width:110px" /></td>
+        <td><button class="btn btn-ghost claim-settle" type="button">قفل</button></td></tr>`).join('')}</tbody>
+    </table></div>` : `<div class="muted empty">مفيش مستحقات مفتوحة</div>`}
+    ${closed.length ? `<details style="margin-top:10px"><summary class="muted">اللي اتقفل (${closed.length})</summary>
+      <div class="table-wrap"><table><tbody>${closed.map((c) => `<tr data-claim="${esc(c.id)}">
+        <td class="k">${esc(c.product_name)}</td><td>${esc(CLAIM_KIND[c.kind] || c.kind)} × ${Number(c.qty)}</td>
+        <td>${esc(CLAIM_SETTLED[c.settled_by] || c.status)}</td><td>${esc(c.settled_date || '')}</td>
+        <td><button class="btn btn-ghost claim-reopen" type="button">فتح تاني</button></td></tr>`).join('')}</tbody></table></div></details>` : ''}
+  </div>`;
+}
+
+function wireClaims(root, workspace) {
+  root.querySelectorAll('.claim-settle').forEach((b) => {
+    b.onclick = async () => {
+      const tr = b.closest('tr');
+      const how = tr.querySelector('.claim-how').value;
+      const amount = Number(tr.querySelector('.claim-amount').value) || 0;
+      b.disabled = true;
+      const { error } = await supabase.rpc('settle_provider_claim', {
+        p_claim: tr.dataset.claim, p_how: how, p_amount: how === 'cash' ? amount : null,
+      });
+      if (error) { b.disabled = false; return toast(arabicError(error), true); }
+      toast(how === 'cash' ? 'اتقفل واتسجل وارد في الخزنة.' : 'اتقفل.');
+      renderTreasury(root, workspace);
+    };
+  });
+  root.querySelectorAll('.claim-reopen').forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm('تفتح المستحق ده تاني؟ لو كان اتسجل له وارد في الخزنة هيتمسح.')) return;
+      b.disabled = true;
+      const { error } = await supabase.rpc('reopen_provider_claim', { p_claim: b.closest('tr').dataset.claim });
+      if (error) { b.disabled = false; return toast(arabicError(error), true); }
+      toast('اتفتح تاني.');
+      renderTreasury(root, workspace);
+    };
+  });
 }
 
 // جدول الشركاء: رأس المال + نصيب كل شريك من الربح الصافي (بالفترات) − السحوبات
