@@ -238,6 +238,7 @@ tbody tr:hover { background: var(--bg); }
 }
 .alert-critical { border-inline-start-color: var(--danger); background: var(--err-bg); }
 .alert-warning { border-inline-start-color: #c88a1a; background: var(--wait-bg); }
+.alert-info { border-inline-start-color: var(--primary); background: var(--surface-2, #f4f6f8); }
 .alert-ic { font-size: 18px; line-height: 1.4; }
 .alert-body { min-width: 0; }
 .alert-title { font-weight: 700; font-size: 14px; }

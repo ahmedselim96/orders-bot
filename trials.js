@@ -17,6 +17,9 @@ export async function renderTrials(container, workspace) {
     return;
   }
   const rows = data || [];
+  const { data: tests } = await supabase.rpc('stock_test_products', { p_workspace: workspace.id });
+  const tst = tests || [];
+  const vcls = (k) => (k === 'buy' ? 'pill-up' : k === 'stop' ? 'pill-down' : 'pill-flat');
 
   container.innerHTML = `
     <section class="dash">
@@ -31,6 +34,23 @@ export async function renderTrials(container, workspace) {
           </div>
           <button class="btn btn-primary" type="submit">ابدأ تجربة</button>
         </form>
+      </div>
+
+      <div class="card breakdown">
+        <div class="bd-head"><h2>🧪 منتجات تحت الاختبار (قبل الاستوك)</h2></div>
+        <p class="muted" style="margin:0 0 10px">بيظهر هنا تلقائي أي منتج عليه أوردرات "في انتظار الاستوك" ولسه ما اتشحنش منه حاجة. القاعدة: لو التأكيد عدّى 50% من أول 10 أوردرات اتكلموا ← هات استوك، غير كده ← وقّف الإعلان.</p>
+        ${tst.length ? `<div class="table-wrap"><table>
+          <thead><tr><th>المنتج</th><th>من</th><th>أوردرات</th><th>اتكلموا</th><th>متأكد</th><th>ملغي</th><th>التأكيد</th><th>الصرف</th><th>تكلفة الأوردر</th><th>تكلفة المتأكد</th><th>الحكم</th></tr></thead>
+          <tbody>${tst.map((t) => `
+            <tr>
+              <td class="k">${esc(t.product)}</td>
+              <td>${esc(t.first_order)}</td>
+              <td>${t.orders}</td><td>${t.decided}</td><td>${t.confirmed}</td><td>${t.cancelled}</td>
+              <td>${pct(t.cr)}</td>
+              <td>${money(t.spend)}</td><td>${money(t.cpo)}</td><td>${money(t.cost_per_confirmed)}</td>
+              <td><span class="pill ${vcls(t.verdict_kind)}">${esc(t.verdict)}</span></td>
+            </tr>`).join('')}</tbody>
+        </table></div>` : `<div class="muted empty">مفيش منتجات تحت الاختبار دلوقتي</div>`}
       </div>
 
       <div class="card breakdown">
