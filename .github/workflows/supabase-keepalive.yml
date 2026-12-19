@@ -1,0 +1,31 @@
+name: supabase-keepalive
+
+# Sellytiq: يبعت طلب خفيف لقاعدة بيانات Supabase مرتين في اليوم، عشان الخطة المجانية
+# ما توقفش المشروع لو محدش فتح الموقع 7 أيام. مش بيقرا ولا بيغيّر أي داتا.
+# المفتاح ده هو الـ anon key العام نفسه اللي في config.js بتاع الموقع (محمي بالـ RLS).
+on:
+  schedule:
+    - cron: "17 3,15 * * *"
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SB_URL: https://unrpvbykmizfkdpiysgz.supabase.co
+      SB_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVucnB2YnlrbWl6ZmtkcGl5c2d6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI5NDQ3OTgsImV4cCI6MjEwODUyMDc5OH0.b5rVE3weShQP3tm3mzgwjGxLRRKdDzrbNgTzwhB7fEs
+    steps:
+      - name: Ping Supabase REST + Auth
+        run: |
+          set -e
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$SB_URL/rest/v1/status_map?select=source&limit=1" -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY") || code=000
+            echo "rest: $code"
+            [ "$code" = "200" ] && break
+            sleep 20
+          done
+          curl -s -o /dev/null -w 'auth: %{http_code}\n' "$SB_URL/auth/v1/health" -H "apikey: $SB_KEY"
+          [ "$code" = "200" ] || { echo "::error::Supabase مش بيرد ($code) — ممكن يكون المشروع واقف. ادخل supabase.com واضغط Restore."; exit 1; }
