@@ -264,7 +264,7 @@ function issueCard(rows, prods, partners) {
     </form>
 
     <form id="internal-form" class="form ledger-form" style="margin-top:14px">
-      <p class="muted" style="margin:0 0 8px">📮 لو العينة اتبعتت كأوردر من نقطة: اكتب رقم الأوردر هنا بعد ما يظهر في المزامنة (كل ساعة). الأوردر هيتشال من المبيعات والنسب، وتكلفته (بضاعة + شحن + رسوم) تتحسب مصروف تسويق. ما تسجّلهوش كمان في الفورم اللي فوق.</p>
+      <p class="muted" style="margin:0 0 8px">📮 لو العينة اتبعتت كأوردر من نقطة: اكتب رقم الأوردر هنا بعد ما يظهر في المزامنة (كل ساعة). الأوردر هيتشال من المبيعات والنسب، وتكلفته (البضاعة + رسوم التغليف عند نقطة) تتحسب مصروف تسويق. ما تسجّلهوش كمان في الفورم اللي فوق. الشحن اللي المستلم دفعه للمندوب وعوّضته له: سجّله من "حركة جديدة" كـ "مصروف آخر".</p>
       <div class="lf-grid">
         <label>رقم الأوردر في نقطة<input name="code" type="text" required placeholder="مثلا 3494" /></label>
         <label class="lf-note">لمين / ليه<input name="note" type="text" maxlength="120" placeholder="عينات لعلي — UGC" /></label>
