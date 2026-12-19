@@ -145,12 +145,13 @@ function whereCard(d) {
     <p class="muted" style="margin:0 0 10px">الربح مش كله كاش في البنك: جزء منه بضاعة في المخزن، وجزء لسه عند شركة الشحن، وجزء رصيد في أكونتات الإعلانات.</p>
     <div class="table-wrap"><table><tbody>
       ${row('رأس المال', d.capital)}
-      ${row('+ صافي ربح الشراكة', d.profit, 'المتسلّم − المرتجع − الإعلانات − المصاريف')}
+      ${row('+ صافي ربح الشراكة', d.profit, 'المتسلّم − المرتجع − الإعلانات − المصاريف − التالف')}
       ${Number(d.withdrawals) ? row('− سحوبات الشركاء', -d.withdrawals) : ''}
       ${row('= المفروض يكون معاكم', d.should_have, '', true)}
       <tr><td colspan="2" class="muted" style="padding-top:14px">موزّع على:</td></tr>
       ${row('💰 كاش في الخزنة', d.cash, 'البنك + المحفظة')}
-      ${row('📦 بضاعة في المخزن', d.stock, `بالتكلفة: مشتريات ${money(d.purchases)} − تكلفة المتسلّم ${money(d.cogs_delivered)}`)}
+      ${row('📦 بضاعة في المخزن', d.stock, `بالتكلفة: مشتريات ${money(d.purchases)} − تكلفة المتسلّم ${money(d.cogs_delivered)}${Number(d.writeoffs) ? ` − تالف ${money(d.writeoffs)}` : ''}`)}
+      ${Number(d.claims) ? row('🧾 مستحقات عند المزوّدين', d.claims, 'مرتجع في الطريق + متسلّم مش محصّل + ناقص (من الجرد)') : ''}
       ${row('🚚 لسه عند نقطة', d.noqta, 'تقديري: صافي المتسلّم والمرتجع − اللي اتحوّل')}
       ${row('📣 رصيد في أكونتات الإعلانات', d.ads_balance, 'اللي اتشحن − اللي اتصرف فعلًا')}
       ${row('⚖️ فروقات وتسويات', d.other, 'تسويات شوبزي المقفولة، شحن أوردرات في الطريق، تقريب')}
