@@ -23,7 +23,7 @@ export async function renderProducts(container, workspace) {
     <section class="dash">
       <div class="card">
         <h2 style="margin:0 0 6px">🏷️ تكلفة المنتجات</h2>
-        <p class="muted" style="margin:0 0 4px">اكتب تكلفة شراء الوحدة لكل منتج، والأرباح هتتحسب صافية على طول.</p>
+        <p class="muted" style="margin:0 0 4px">التكلفة بتتحسب لوحدها من "شراء بضاعة" في الخزنة: (فلوس الشراء + النقل) ÷ عدد القطع. اكتبها هنا يدوي بس لمنتج لسه ما سجّلتلوش شراء — أول ما تسجّل شراء، تكلفته بتمشي على الخزنة.</p>
         <p class="note muted" style="font-size:12.5px;margin:0">الربح = إجمالي الأوردر − الشحن − (تكلفة الوحدة × الكمية)</p>
       </div>
 

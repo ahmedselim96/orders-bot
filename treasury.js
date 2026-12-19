@@ -57,6 +57,13 @@ export async function renderTreasury(container, workspace) {
     supabase.from('products').select('name, unit_cost').eq('workspace_id', workspace.id).not('unit_cost', 'is', null),
   ]);
 
+  const [{ data: groups }, { data: allProds }] = await Promise.all([
+    supabase.from('product_groups').select('name').eq('workspace_id', workspace.id).order('sort'),
+    supabase.from('products').select('name').eq('workspace_id', workspace.id),
+  ]);
+  const productChoices = [...new Set([...(groups || []).map((g) => g.name), ...(allProds || []).map((p) => p.name)]
+    .filter((n) => n && !/^[0-9a-f]{8}-[0-9a-f]{4}-/.test(n)))];
+
   const { data: claims } = await supabase
     .from('provider_claims')
     .select('id, source, product_name, kind, qty, unit_value, amount, status, settled_by, settled_date, claim_date')
@@ -114,7 +121,10 @@ export async function renderTreasury(container, workspace) {
               <select name="type" id="lf-type">${LEDGER_TYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
             </label>
             <label>المبلغ<input name="amount" type="number" step="0.01" min="0" required /></label>
-            <label>الرسوم<input name="fee" type="number" step="0.01" min="0" value="0" /></label>
+            <label id="lf-product-wrap" hidden>المنتج<input name="product" list="lf-products" maxlength="80" placeholder="اختار أو اكتب منتج جديد" /></label>
+            <datalist id="lf-products">${productChoices.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
+            <label id="lf-qty-wrap" hidden>عدد القطع<input name="qty" type="number" step="1" min="0" /></label>
+            <label><span id="lf-fee-label">الرسوم</span><input name="fee" type="number" step="0.01" min="0" value="0" /></label>
             <label>التاريخ<input name="entry_date" type="date" value="${new Date().toISOString().slice(0, 10)}" /></label>
             <label id="lf-holder-wrap">الخزينة
               <select name="holder"><option value="bank">البنك</option><option value="wallet">المحفظة</option></select>
@@ -580,6 +590,9 @@ function wireLedgerForm(root, workspace) {
     toWrap.hidden = t !== 'transfer';
     partnerWrap.hidden = !(t === 'partner_withdrawal' || t === 'capital');
     form.querySelector('#lf-received-wrap').hidden = t !== 'purchase';
+    form.querySelector('#lf-product-wrap').hidden = t !== 'purchase';
+    form.querySelector('#lf-qty-wrap').hidden = t !== 'purchase';
+    form.querySelector('#lf-fee-label').textContent = t === 'purchase' ? 'نقل / توصيل للمخزن' : 'الرسوم';
   };
   typeSel.onchange = syncFields;
   syncFields();
@@ -589,6 +602,14 @@ function wireLedgerForm(root, workspace) {
     const v = Object.fromEntries(new FormData(form).entries());
     const amount = Number(v.amount);
     if (!(amount > 0)) return toast('اكتب مبلغ صحيح', true);
+    let productCode = null;
+    if (v.type === 'purchase') {
+      if (!v.product || !v.product.trim()) return toast('اختار المنتج اللي اشتريته', true);
+      if (!(Number(v.qty) > 0)) return toast('اكتب عدد القطع — منه بتتحسب تكلفة القطعة', true);
+      const { data: g, error: ge } = await supabase.rpc('ensure_product_group', { p_workspace: workspace.id, p_name: v.product.trim() });
+      if (ge) return toast(arabicError(ge), true);
+      productCode = g;
+    }
     const row = {
       workspace_id: workspace.id,
       entry_date: v.entry_date,
@@ -600,12 +621,14 @@ function wireLedgerForm(root, workspace) {
       partner_id: (v.type === 'partner_withdrawal' || v.type === 'capital') && v.partner_id ? v.partner_id : null,
       note: v.note || null,
       received: !(v.type === 'purchase' && v.not_received),
+      product_code: productCode,
+      qty: v.type === 'purchase' ? Number(v.qty) : null,
     };
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
     const { error } = await supabase.from('ledger_entries').insert(row);
     btn.disabled = false;
     if (error) return toast(arabicError(error), true);
-    toast('اتسجّلت الحركة.');
+    toast(v.type === 'purchase' ? 'اتسجّل الشراء — تكلفة القطعة والربح اتحدّثوا لوحدهم.' : 'اتسجّلت الحركة.');
     renderTreasury(root, workspace);
   };
 

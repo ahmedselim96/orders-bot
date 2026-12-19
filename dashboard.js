@@ -161,7 +161,7 @@ export async function renderDashboard(container, workspace) {
       </div>
 
       <div class="card breakdown" id="stock-card" hidden>
-        <div class="bd-head"><h2>📦 المخزون وأيام التغطية (DOH)</h2></div>
+        <div class="bd-head"><h2>📦 المخزون وأيام التغطية (DOH)</h2></div><p class="note muted" style="font-size:12.5px;margin:0 0 8px">المشترى (من الخزنة) − المتسلّم والمشحون − التالف − الناقص. قارنه بجرد المخزن كل فترة.</p>
         <div class="table-wrap" id="stock-area"></div>
       </div>
     </section>`;
@@ -238,7 +238,7 @@ async function loadStock() {
   const dohCls = (d) => d == null ? '' : (d <= 3 ? 'pill-down' : d <= 7 ? '' : 'pill-up');
   area.innerHTML = `
     <table>
-      <thead><tr><th>المنتج</th><th>المخزون</th><th>أوردرات/يوم</th><th>أيام التغطية</th></tr></thead>
+      <thead><tr><th>المنتج</th><th>في المخزن (تقديري)</th><th>قطع/يوم</th><th>أيام التغطية</th></tr></thead>
       <tbody>
         ${data.map((r) => `
           <tr>
