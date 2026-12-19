@@ -330,7 +330,7 @@ async function loadAlerts() {
   if (error || !data || !data.length) { area.innerHTML = ''; return; }
   const order = { critical: 0, warning: 1, info: 2 };
   data.sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9));
-  const icon = (k) => ({ product_loss: '📉', cpp_high: '💸', stock_zero_campaign: '🚨', sync_stale: '🔌', stock_test: '🧪', claims_open: '🧾', foreign_orders: '🚫', awaiting_stock: '📦', missing_cost: '🏷️', unknown_status: '❓' }[k] || '⚠️');
+  const icon = (k) => ({ product_loss: '📉', cpp_high: '💸', stock_zero_campaign: '🚨', sync_stale: '🔌', stock_test: '🧪', claims_open: '🧾', foreign_orders: '🚫', foreign_blocked: '🚫', awaiting_stock: '📦', missing_cost: '🏷️', unknown_status: '❓' }[k] || '⚠️');
   area.innerHTML = `
     <div class="alerts">
       ${data.map((a) => `
