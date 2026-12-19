@@ -50,6 +50,13 @@ export async function renderTreasury(container, workspace) {
   const b = bal.data || {}, w = wallet.data || {}, ps = partners.data || [], pp = profits.data || [];
   partnersCache = ps;
 
+  const [{ data: writeoffs }, { data: prodList }] = await Promise.all([
+    supabase.from('inventory_writeoffs')
+      .select('id, entry_date, product_name, qty, unit_cost, amount, kind, recipient, reason, partner_id, excluded_from_profit')
+      .eq('workspace_id', workspace.id).order('entry_date', { ascending: false }).limit(30),
+    supabase.from('products').select('name, unit_cost').eq('workspace_id', workspace.id).not('unit_cost', 'is', null),
+  ]);
+
   const { data: claims } = await supabase
     .from('provider_claims')
     .select('id, source, product_name, kind, qty, unit_value, amount, status, settled_by, settled_date, claim_date')
@@ -78,6 +85,8 @@ export async function renderTreasury(container, workspace) {
       ${where.data ? whereCard(where.data) : ''}
 
       ${(claims || []).length ? claimsCard(claims) : ''}
+
+      ${issueCard(writeoffs || [], prodList || [], ps)}
 
       ${w && (w.withdrawals_received || w.withdrawals_pending) ? `
       <div>
@@ -142,6 +151,7 @@ export async function renderTreasury(container, workspace) {
 
   wireLedgerForm(container, workspace);
   wireClaims(container, workspace);
+  wireIssue(container, workspace, prodList || []);
   wireUpload(container, workspace);
 }
 
@@ -219,6 +229,107 @@ function wireClaims(root, workspace) {
       const { error } = await supabase.rpc('reopen_provider_claim', { p_claim: b.closest('tr').dataset.claim });
       if (error) { b.disabled = false; return toast(arabicError(error), true); }
       toast('اتفتح تاني.');
+      renderTreasury(root, workspace);
+    };
+  });
+}
+
+// صرف بضاعة من غير بيع (عينات / تالف / ناقص / استخدام شخصي) + أوردر داخلي
+const ISSUE_KIND = {
+  sample_marketing: 'عينة تسويق (كرياتيف / UGC)',
+  partner_personal: 'استخدام شخصي لشريك (سحب عليه)',
+  damaged: 'تالف',
+  missing: 'ناقص',
+};
+
+function issueCard(rows, prods, partners) {
+  const names = [...new Map(prods.map((p) => [p.name, p.unit_cost])).entries()];
+  const total = rows.filter((r) => !r.excluded_from_profit).reduce((a, r) => a + Number(r.amount || 0), 0);
+  return `<div class="card breakdown">
+    <div class="bd-head"><h2>📦 صرف بضاعة من غير بيع</h2></div>
+    <p class="muted" style="margin:0 0 10px">لما بضاعة تطلع من المخزن من غير ما تتباع (عينة لكرياتيف أو UGC، تالف، ناقص، أو شريك خدها لنفسه). بتتخصم من المخزن بالتكلفة ومن غير ما تأثر على الخزنة. العينة والتالف بيتخصموا من ربح الشراكة، والاستخدام الشخصي بيتسجل سحب على الشريك.</p>
+    <form id="issue-form" class="form ledger-form">
+      <div class="lf-grid">
+        <label>التاريخ<input name="entry_date" type="date" value="${new Date().toISOString().slice(0, 10)}" required /></label>
+        <label>المنتج<input name="product_name" list="issue-products" required placeholder="اكتب أو اختار" /></label>
+        <datalist id="issue-products">${names.map(([n, c]) => `<option value="${esc(n)}">${money(c)}</option>`).join('')}</datalist>
+        <label>العدد<input name="qty" type="number" step="1" min="1" value="1" required /></label>
+        <label>تكلفة القطعة<input name="unit_cost" type="number" step="0.01" min="0" required /></label>
+        <label>السبب<select name="kind" id="issue-kind">${Object.entries(ISSUE_KIND).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+        <label id="issue-partner-wrap" hidden>الشريك<select name="partner_id"><option value="">—</option>${partners.map((p) => `<option value="${esc(p.partner_id)}">${esc(p.name)}</option>`).join('')}</select></label>
+        <label>راحت لمين<input name="recipient" type="text" maxlength="80" placeholder="مثلا: علي — كرياتيف" /></label>
+        <label class="lf-note">ملاحظة<input name="reason" type="text" maxlength="120" /></label>
+      </div>
+      <button class="btn btn-primary" type="submit">تسجيل</button>
+    </form>
+
+    <form id="internal-form" class="form ledger-form" style="margin-top:14px">
+      <p class="muted" style="margin:0 0 8px">📮 لو العينة اتبعتت كأوردر من نقطة: اكتب رقم الأوردر هنا بعد ما يظهر في المزامنة (كل ساعة). الأوردر هيتشال من المبيعات والنسب، وتكلفته (بضاعة + شحن + رسوم) تتحسب مصروف تسويق. ما تسجّلهوش كمان في الفورم اللي فوق.</p>
+      <div class="lf-grid">
+        <label>رقم الأوردر في نقطة<input name="code" type="text" required placeholder="مثلا 3494" /></label>
+        <label class="lf-note">لمين / ليه<input name="note" type="text" maxlength="120" placeholder="عينات لعلي — UGC" /></label>
+      </div>
+      <button class="btn btn-ghost" type="submit">علّمه أوردر داخلي (عينة)</button>
+    </form>
+
+    ${rows.length ? `<div class="table-wrap" style="margin-top:14px"><table>
+      <thead><tr><th>التاريخ</th><th>المنتج</th><th>العدد</th><th>القيمة</th><th>السبب</th><th>لمين</th><th></th></tr></thead>
+      <tbody>${rows.map((r) => `<tr data-wo="${esc(r.id)}"><td>${esc(r.entry_date)}</td><td class="k">${esc(r.product_name)}</td>
+        <td>${Number(r.qty)}</td><td>${money(r.amount)}</td><td>${esc(ISSUE_KIND[r.kind] || r.kind)}${r.excluded_from_profit ? ' (مستبعد)' : ''}</td>
+        <td>${esc(r.recipient || r.reason || '')}</td><td><button class="btn btn-ghost wo-del" type="button">حذف</button></td></tr>`).join('')}
+        <tr><td class="k" colspan="3">الإجمالي</td><td><b>${money(total)}</b></td><td colspan="3"></td></tr></tbody>
+    </table></div>` : ''}
+  </div>`;
+}
+
+function wireIssue(root, workspace, prods) {
+  const form = root.querySelector('#issue-form');
+  if (!form) return;
+  const costOf = new Map(prods.map((p) => [p.name, p.unit_cost]));
+  const prod = form.querySelector('[name=product_name]');
+  const cost = form.querySelector('[name=unit_cost]');
+  prod.addEventListener('change', () => { if (costOf.has(prod.value)) cost.value = costOf.get(prod.value); });
+  const kind = form.querySelector('#issue-kind');
+  const pWrap = form.querySelector('#issue-partner-wrap');
+  kind.addEventListener('change', () => { pWrap.hidden = kind.value !== 'partner_personal'; });
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(form).entries());
+    if (v.kind === 'partner_personal' && !v.partner_id) return toast('اختار الشريك.', true);
+    const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+    const { error } = await supabase.from('inventory_writeoffs').insert({
+      workspace_id: workspace.id, entry_date: v.entry_date, product_name: v.product_name.trim(),
+      qty: Number(v.qty), unit_cost: Number(v.unit_cost), kind: v.kind,
+      recipient: v.recipient || null, reason: v.reason || null,
+      partner_id: v.kind === 'partner_personal' ? v.partner_id : null,
+    });
+    btn.disabled = false;
+    if (error) return toast(arabicError(error), true);
+    toast('اتسجل.');
+    renderTreasury(root, workspace);
+  };
+
+  const iform = root.querySelector('#internal-form');
+  iform.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(iform).entries());
+    const btn = iform.querySelector('button[type=submit]'); btn.disabled = true;
+    const { data, error } = await supabase.rpc('mark_order_internal', {
+      p_workspace: workspace.id, p_order_code: v.code, p_internal: true, p_note: v.note || null,
+    });
+    btn.disabled = false;
+    if (error) return toast(arabicError(error), true);
+    toast(`الأوردر ${data.order_code} بقى داخلي — تكلفته ${money(-data.profit)}.`);
+    renderTreasury(root, workspace);
+  };
+
+  root.querySelectorAll('.wo-del').forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm('تحذف الحركة دي؟')) return;
+      const { error } = await supabase.from('inventory_writeoffs').delete().eq('id', b.closest('tr').dataset.wo);
+      if (error) return toast(arabicError(error), true);
+      toast('اتحذفت.');
       renderTreasury(root, workspace);
     };
   });
