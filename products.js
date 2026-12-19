@@ -18,6 +18,23 @@ export async function renderProducts(container, workspace) {
     return;
   }
   rows = rows || [];
+  const [{ data: unlinked }, { data: groups }] = await Promise.all([
+    supabase.rpc('unlinked_items', { p_workspace: workspace.id }),
+    supabase.from('product_groups').select('name').eq('workspace_id', workspace.id).order('sort'),
+  ]);
+  const ul = unlinked || [];
+  const gnames = (groups || []).map((g) => g.name);
+  const groupSelect = (item, kind) => `
+    <select class="link-sel" data-kind="${kind}" data-item="${esc(item)}">
+      <option value="">— اختار —</option>
+      ${gnames.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}
+      <option value="__new">➕ منتج جديد بنفس الاسم</option>
+      ${kind === 'campaign' ? '<option value="حملات تجربة">🧪 حملة تجربة (من غير منتج)</option>' : ''}
+    </select>`;
+  const linkRows = (kind) => ul.filter((u) => u.kind === kind).map((u) => `
+    <tr><td class="k">${esc(u.item)}</td>
+      <td>${kind === 'campaign' ? money(u.spend) : `${u.n} أوردر`}</td><td class="muted">${esc(u.last_date || '')}</td>
+      <td>${groupSelect(u.item, kind)}</td></tr>`).join('');
 
   container.innerHTML = `
     <section class="dash">
@@ -26,6 +43,17 @@ export async function renderProducts(container, workspace) {
         <p class="muted" style="margin:0 0 4px">التكلفة بتتحسب لوحدها من "شراء بضاعة" في الخزنة: (فلوس الشراء + النقل) ÷ عدد القطع. اكتبها هنا يدوي بس لمنتج لسه ما سجّلتلوش شراء — أول ما تسجّل شراء، تكلفته بتمشي على الخزنة.</p>
         <p class="note muted" style="font-size:12.5px;margin:0">الربح = إجمالي الأوردر − الشحن − (تكلفة الوحدة × الكمية)</p>
       </div>
+
+      ${ul.length ? `<div class="card breakdown">
+        <div class="bd-head"><h2>🔗 ربط المنتجات والحملات <span class="pill">${ul.length}</span></h2></div>
+        <p class="muted" style="margin:0 0 10px">كل منتج في نقطة وكل حملة لازم تبقى تابعة لمنتج واحد، عشان التكلفة (من مشتريات الخزنة) والصرف يتحسبوا عليه صح. اختار المنتج واتحفظ على طول.</p>
+        ${ul.some((u) => u.kind === 'order') ? `<h3 class="group-title">منتجات من الأوردرات</h3><div class="table-wrap"><table>
+          <thead><tr><th>الاسم في نقطة</th><th>أوردرات</th><th>آخر أوردر</th><th>تابع لـ</th></tr></thead>
+          <tbody>${linkRows('order')}</tbody></table></div>` : ''}
+        ${ul.some((u) => u.kind === 'campaign') ? `<h3 class="group-title">حملات إعلانية</h3><div class="table-wrap"><table>
+          <thead><tr><th>الحملة</th><th>الصرف</th><th>آخر يوم</th><th>تابعة لـ</th></tr></thead>
+          <tbody>${linkRows('campaign')}</tbody></table></div>` : ''}
+      </div>` : ''}
 
       <div class="card breakdown">
         <div class="bd-head">
@@ -56,6 +84,19 @@ export async function renderProducts(container, workspace) {
         ` : `<div class="muted empty">مفيش منتجات لسه — دوس «تحديث القائمة» بعد أول مزامنة لأوردراتك.</div>`}
       </div>
     </section>`;
+
+  container.querySelectorAll('.link-sel').forEach((sel) => {
+    sel.onchange = async () => {
+      let g = sel.value;
+      if (!g) return;
+      if (g === '__new') g = sel.dataset.item;
+      sel.disabled = true;
+      const { error: le } = await supabase.rpc('link_item', { p_workspace: workspace.id, p_kind: sel.dataset.kind, p_item: sel.dataset.item, p_group: g });
+      if (le) { sel.disabled = false; return toast(arabicError(le), true); }
+      toast(`اتربط بـ «${g}».`);
+      await renderProducts(container, workspace);
+    };
+  });
 
   const refreshBtn = container.querySelector('#refresh-products');
   if (refreshBtn) refreshBtn.onclick = async () => {
