@@ -333,15 +333,33 @@ async function loadAlerts() {
   const icon = (k) => ({ product_loss: '📉', cpp_high: '💸', stock_zero_campaign: '🚨', sync_stale: '🔌', stock_test: '🧪', claims_open: '🧾', foreign_orders: '🚫', foreign_blocked: '🚫', awaiting_stock: '📦', missing_cost: '🏷️', unknown_status: '❓' }[k] || '⚠️');
   area.innerHTML = `
     <div class="alerts">
-      ${data.map((a) => `
+      ${data.map((a, i) => `
         <div class="alert alert-${a.severity}">
           <span class="alert-ic">${icon(a.kind)}</span>
           <div class="alert-body">
             <div class="alert-title">${esc(a.title)}</div>
             <div class="alert-detail">${esc(a.detail)}</div>
+            <div class="alert-actions">
+              <button class="btn-link" data-dismiss="${i}" data-days="1">فكّرني بكرة</button>
+              <button class="btn-link" data-dismiss="${i}" data-days="">اقفل التنبيه</button>
+            </div>
           </div>
         </div>`).join('')}
     </div>`;
+  area.onclick = async (e) => {
+    const b = e.target.closest('[data-dismiss]');
+    if (!b) return;
+    const a = data[Number(b.dataset.dismiss)];
+    const days = b.dataset.days ? Number(b.dataset.days) : null;
+    if (days === null && !confirm('التنبيه هيتقفل، ومش هيرجع غير لو الرقم بتاعه اتغيّر. أكمّل؟')) return;
+    b.disabled = true;
+    const { error: dErr } = await supabase.rpc('dismiss_alert', {
+      p_workspace: view.workspace.id, p_kind: a.kind, p_subject: a.product || a.title, p_value: a.value, p_days: days,
+    });
+    if (dErr) { b.disabled = false; return toast('حصلت مشكلة: ' + dErr.message, true); }
+    toast(days ? 'هيرجعلك بكرة' : 'اتقفل التنبيه');
+    await loadAlerts();
+  };
 }
 
 function wireControls(root) {

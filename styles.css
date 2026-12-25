@@ -240,7 +240,10 @@ tbody tr:hover { background: var(--bg); }
 .alert-warning { border-inline-start-color: #c88a1a; background: var(--wait-bg); }
 .alert-info { border-inline-start-color: var(--primary); background: var(--surface-2, #f4f6f8); }
 .alert-ic { font-size: 18px; line-height: 1.4; }
-.alert-body { min-width: 0; }
+.alert-body { min-width: 0; flex: 1; }
+.alert-actions { display: flex; gap: 14px; margin-top: 6px; }
+.alert-actions .btn-link { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--muted, #6b7280); text-decoration: underline; cursor: pointer; }
+.alert-actions .btn-link:hover { color: var(--text, #111); }
 .alert-title { font-weight: 700; font-size: 14px; }
 .alert-critical .alert-title { color: var(--err-text); }
 .alert-warning .alert-title { color: var(--wait-text); }
