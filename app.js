@@ -307,7 +307,8 @@ async function saveIntegration(e, provider, existing) {
   const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
   try {
     const payload = { workspace_id: state.currentWs.id, provider: provider.id, label: 'main' };
-    if (provider.toSettings) payload.settings = provider.toSettings(values);
+    // بنضيف على الإعدادات القديمة بدل ما نمسحها (فيها حاجات السيستم بيحفظها زي اللي اتسحب قبل كده)
+    if (provider.toSettings) payload.settings = { ...(existing?.settings || {}), ...provider.toSettings(values) };
     const { data: row, error } = await supabase.from('integrations')
       .upsert(payload, { onConflict: 'workspace_id,provider,label' }).select('id').single();
     if (error) throw error;
@@ -319,6 +320,12 @@ async function saveIntegration(e, provider, existing) {
       toast('اتحفظ — جاري أول مزامنة لنقطة، استنى لحظات...');
       try { await supabase.functions.invoke('sync-noqta', { body: { integration_id: row.id } }); toast('خلصت مزامنة نقطة.'); }
       catch (_e) { toast('هتشتغل المزامنة تلقائي خلال ساعة.', true); }
+      await renderIntegrations(); return;
+    }
+    if (provider.id === 'meta') {
+      toast('اتحفظ — جاري سحب صرف الإعلانات، استنى لحظات...');
+      try { await supabase.functions.invoke('sync-meta', { body: { workspace_id: state.currentWs.id } }); toast('خلص سحب صرف Meta.'); }
+      catch (_e) { toast('الصرف هيتسحب تلقائي خلال 6 ساعات.', true); }
       await renderIntegrations(); return;
     }
     toast(`اتحفظ ربط ${provider.name}.`); await renderIntegrations();
