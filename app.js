@@ -158,17 +158,30 @@ async function loadWorkspaces() {
   const { data, error } = await supabase.from('workspaces').select('id, name, currency, created_at, status, paid_until').order('created_at');
   if (error) throw error;
   state.workspaces = data;
+  let mine = new Set(data.map((w) => w.id));
+  if (state.platformAdmin && state.user) {
+    const { data: ms } = await supabase.from('workspace_members').select('workspace_id').eq('user_id', state.user.id);
+    mine = new Set((ms || []).map((m) => m.workspace_id));
+  }
   const saved = localStorageGet('currentWs');
-  state.currentWs = data.find((w) => w.id === saved) || data[0] || null;
-  wsSelect.innerHTML = data.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('') + '<option value="__new">+ عميل جديد</option>';
-  if (state.currentWs) wsSelect.value = state.currentWs.id;
+  state.currentWs = data.find((w) => w.id === saved) || data.find((w) => mine.has(w.id)) || data[0] || null;
+  const opt = (w) => `<option value="${esc(w.id)}">${esc(w.name)}${w.status === 'pending' ? ' ⏳' : w.status === 'suspended' ? ' ⛔' : ''}</option>`;
+  const own = data.filter((w) => mine.has(w.id));
+  const others = data.filter((w) => !mine.has(w.id));
+  wsSelect.innerHTML = (state.platformAdmin ? '<option value="__admin">🛡️ لوحة الأدمن</option>' : '')
+    + own.map(opt).join('')
+    + (others.length ? `<optgroup label="العملا">${others.map(opt).join('')}</optgroup>` : '')
+    + '<option value="__new">+ عميل جديد</option>';
+  if (state.page === 'admin' && state.platformAdmin) wsSelect.value = '__admin';
+  else if (state.currentWs) wsSelect.value = state.currentWs.id;
   state.role = null;
   if (state.currentWs && state.user) {
     const { data: m } = await supabase.from('workspace_members').select('role')
       .eq('workspace_id', state.currentWs.id).eq('user_id', state.user.id).maybeSingle();
-    state.role = m?.role || null;
+    // أدمن المنصة وهو فاتح حساب عميل مش عضو فيه: قراية بس
+    state.role = m?.role || (state.platformAdmin ? 'viewer' : null);
   }
-  wsSelect.classList.toggle('hidden', data.length === 0);
+  wsSelect.classList.toggle('hidden', data.length === 0 && !state.platformAdmin);
 }
 
 function renderCreateWorkspace(canCancel = false) {
@@ -437,16 +450,16 @@ function renderNav() {
 async function route() {
   if (!state.user) return renderAuth();
   logoutBtn.classList.remove('hidden');
-  try { await loadWorkspaces(); }
-  catch (err) { app.innerHTML = ''; return toast(arabicError(err), true); }
   if (state.platformAdminFor !== state.user.id) {
     const { data: pa } = await supabase.rpc('is_platform_admin');
     state.platformAdmin = !!pa; state.platformAdminFor = state.user.id;
   }
+  try { await loadWorkspaces(); }
+  catch (err) { app.innerHTML = ''; return toast(arabicError(err), true); }
   document.querySelector('[data-page="admin"]')?.classList.toggle('hidden', !state.platformAdmin);
   if (state.page === 'admin' && state.platformAdmin) { renderNav(); return renderAdmin(app); }
   if (!state.currentWs) return renderCreateWorkspace(false);
-  if (!workspaceOpen(state.currentWs)) { renderNav(); return renderLocked(state.currentWs); }
+  if (!workspaceOpen(state.currentWs) && !state.platformAdmin) { renderNav(); return renderLocked(state.currentWs); }
   const viewer = state.role === 'viewer';
   document.body.classList.toggle('role-viewer', viewer);
   if (viewer && ['integrations', 'team', 'setup'].includes(state.page)) state.page = 'dashboard';
@@ -469,6 +482,8 @@ nav.onclick = (e) => {
 
 wsSelect.onchange = async () => {
   if (wsSelect.value === '__new') return renderCreateWorkspace(true);
+  if (wsSelect.value === '__admin') { state.page = 'admin'; return route(); }
+  if (state.page === 'admin') state.page = 'dashboard';
   localStorageSet('currentWs', wsSelect.value);
   await route();
 };
