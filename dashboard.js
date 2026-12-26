@@ -373,7 +373,7 @@ async function productFullTable(area) {
       ${nc(r.net)}${nc(r.forecast_net)}<td>${m(r.expenses)}</td>${nc(r.net_exp)}${nc(r.fc_exp)}
     </tr>`;
   area.innerHTML = `
-    <table>
+    <div class="table-wrap"><table class="wide-table">
       <thead><tr>
         <th>المنتج</th><th>أوردرات ${tip(TIPS.orders)}</th><th>متأكد ${tip(TIPS.confirmed)}</th><th>في الطريق ${tip(TIPS.in_progress)}</th><th>متسلّم ${tip(TIPS.delivered)}</th><th>مرتجع</th>
         <th>CR ${tip(TIPS.confirmation_rate)}</th><th>DR ${tip(TIPS.delivery_rate)}</th><th>NDR ${tip(TIPS.net_delivery_rate)}</th><th>NDR متوقّع ${tip(TIPS.forecast_ndr)}</th>
@@ -383,7 +383,7 @@ async function productFullTable(area) {
         <th>صافي بعد المصاريف ${tip(TIPS.net_after_expenses)}</th><th>متوقّع بعد المصاريف ${tip(TIPS.forecast_net_after_expenses)}</th>
       </tr></thead>
       <tbody>${rows.map((r) => line(r)).join('')}${line(t, true)}</tbody>
-    </table>
+    </table></div>
     <p class="muted" style="font-size:12px;margin:8px 0 0">
       <b>صافي الربح</b> = ربح المتسلّم − خسارة المرتجع والملغي (الشحن اللي بيضيع) − الإعلانات.
       <b>المتوقّع</b> = نفس الحساب + المتوقّع من الأوردرات اللي لسه في الطريق أو مستنية تأكيد، بنسبة تسليم وتأكيد كل منتج في آخر 60 يوم.

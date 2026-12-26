@@ -333,3 +333,10 @@ body.role-moderator #nav [data-page] { display: none; }
 .info-i { font: inherit; font-size: 13px; line-height: 1; border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 2px; opacity: .75; vertical-align: middle; }
 .info-i:hover { opacity: 1; color: var(--primary); }
 .tip-pop { position: absolute; z-index: 50; background: var(--surface); color: var(--text, inherit); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 13px; font-weight: 500; line-height: 1.6; box-shadow: 0 8px 24px rgba(0,0,0,.25); white-space: normal; }
+
+/* جدول عريض: عمود المنتج ثابت والباقي بيتسحب */
+.wide-table { font-size: 13px; }
+.wide-table th, .wide-table td { white-space: nowrap; padding: 9px 10px; }
+.wide-table th:first-child, .wide-table td:first-child { position: sticky; right: 0; z-index: 1; background: var(--surface); box-shadow: -6px 0 8px -6px rgba(0,0,0,.35); }
+.breakdown, .card { min-width: 0; }
+#bd-area, #score-area { max-width: 100%; overflow-x: auto; }
