@@ -48,14 +48,20 @@ const PROFIT_CARDS = [
   ['profit', 'الربح الكلي', 'money'],
   ['profit_confirmed', 'ربح المتأكد', 'money'],
   ['profit_delivered', 'ربح المتسلّم', 'money'],
+  ['forecast_profit_delivered', 'ربح المتسلّم المتوقّع (فوركاست)', 'money'],
   ['profit_in_progress', 'ربح تحت التنفيذ', 'money'],
-  ['avg_profit', 'متوسط ربح الأوردر', 'money'],
+  ['return_loss', 'خسارة المرتجع والملغي', 'money'],
   ['ad_spend', 'صرف الإعلانات', 'money'],
+  ['net_profit', 'صافي الربح (بعد الإعلانات)', 'money'],
+  ['forecast_net', 'صافي الربح المتوقّع (فوركاست)', 'money'],
+  ['avg_profit', 'متوسط ربح الأوردر', 'money'],
 ];
 const RATE_CARDS = [
   ['confirmation_rate', 'نسبة التأكيد', 'pct'],
   ['delivery_rate', 'نسبة التسليم DR (من اللي اتقفل)', 'pct'],
   ['net_delivery_rate', 'NDR (المتسلّم من كل الأوردرات)', 'pct'],
+  ['forecast_ndr', 'NDR المتوقّع (فوركاست)', 'pct'],
+  ['max_cpp', 'أقصى تكلفة أوردر (Max CPP)', 'money'],
   ['cpo', 'تكلفة الأوردر (CPO)', 'money'],
   ['cpo_confirmed', 'تكلفة الأوردر المتأكد', 'money'],
 ];
@@ -146,7 +152,7 @@ export async function renderDashboard(container, workspace) {
       </div>
 
       <div class="card breakdown">
-        <div class="bd-head"><h2>📊 أداء المنتجات (بعد الإعلانات)</h2></div>
+        <div class="bd-head"><h2>📊 أداء المنتجات: الربح والفوركاست والصافي</h2></div>
         <div class="table-wrap" id="score-area"><div class="loading">…</div></div>
         <p class="note muted" style="font-size:12.5px">CR = المتأكد ÷ كل الأوردرات · DR = المتسلّم ÷ (المتسلّم + المرتجع) · CPO صرف ÷ أوردر · CPP صرف ÷ أوردر متأكد · CPD صرف ÷ متسلّم · الصافي = ربح المتسلّم − خسارة المرتجع − الإعلانات (قبل المصاريف العامة). الأوردرات بتاريخ الطلب والصرف بتاريخه.</p>
       </div>
@@ -292,39 +298,46 @@ async function loadFunnel() {
 async function loadScore() {
   const area = document.getElementById('score-area');
   if (!area) return;
-  const { data, error } = await supabase.rpc('product_scorecard', {
+  const { data, error } = await supabase.rpc('product_perf', {
     p_workspace: view.workspace.id, p_from: view.from, p_to: view.to,
   });
   if (error) { area.innerHTML = `<div class="err-box">${esc(error.message)}</div>`; return; }
-  const rows = (data || []).filter((r) => Number(r.orders) || Number(r.spend));
+  const rows = (data || []).filter((r) => Number(r.orders) || Number(r.ads));
   if (!rows.length) { area.innerHTML = `<div class="muted empty">مفيش بيانات في الفترة دي</div>`; return; }
   const sum = (k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
-  const t = { orders: sum('orders'), confirmed: sum('confirmed'), in_transit: sum('in_transit'), delivered: sum('delivered'),
-    returned: sum('returned'), spend: sum('spend'), profit_orders: sum('profit_orders'), net_after_ads: sum('net_after_ads') };
   const div = (a, b) => (b ? a / b : null);
-  t.cr = div(t.confirmed, t.orders); t.dr = div(t.delivered, t.delivered + t.returned);
-  rows.forEach((r) => { r.ndr = div(Number(r.delivered), Number(r.orders)); }); t.ndr = div(t.delivered, t.orders);
-  t.cpo = div(t.spend, t.orders); t.cpp = div(t.spend, t.confirmed); t.cpd = div(t.spend, t.delivered);
-  t.net_per_delivered = div(t.net_after_ads, t.delivered);
+  const t = {};
+  ['orders', 'confirmed', 'open_orders', 'delivered', 'returned', 'profit_delivered', 'forecast_profit_delivered', 'return_loss', 'ads', 'net', 'forecast_net'].forEach((k) => { t[k] = sum(k); });
+  // NDR المتوقع للإجمالي: مجموع المتوقّع تسليمه ÷ كل الأوردرات
+  t.forecast_ndr = div(rows.reduce((a, r) => a + Number(r.forecast_ndr || 0) * Number(r.orders || 0), 0), t.orders);
+  t.cr = div(t.confirmed, t.orders); t.dr = div(t.delivered, t.delivered + t.returned); t.ndr = div(t.delivered, t.orders);
+  t.cpp = div(t.ads, t.orders); t.max_cpp = div(t.profit_delivered, t.orders);
   const m = (v) => (v == null || !isFinite(v) ? '—' : fmt(v, 'money'));
+  const nc = (v) => `<td class="${Number(v) < 0 ? 'neg' : 'pos'}"><b>${m(v)}</b></td>`;
   const line = (r, total) => `
     <tr${total ? ' style="font-weight:700;border-top:2px solid var(--border, #ddd)"' : ''}>
       <td class="k">${esc(total ? 'الإجمالي' : r.product)}</td>
-      <td>${fmt(r.orders)}</td><td>${fmt(r.confirmed)}</td><td>${fmt(r.in_transit)}</td>
-      <td>${fmt(r.delivered)}</td><td>${fmt(r.returned)}</td>
-      <td>${pct(r.cr)}</td><td>${pct(r.dr)}</td><td>${pct(r.ndr)}</td>
-      <td>${m(r.spend)}</td><td>${Number(r.orders) ? m(r.cpo) : '—'}</td><td>${Number(r.confirmed) ? m(r.cpp) : '—'}</td><td>${Number(r.delivered) ? m(r.cpd) : '—'}</td>
-      <td class="${Number(r.net_after_ads) < 0 ? 'neg' : 'pos'}">${m(r.net_after_ads)}</td>
-      <td>${Number(r.delivered) ? m(r.net_per_delivered) : '—'}</td>
+      <td>${fmt(r.orders)}</td><td>${fmt(r.confirmed)}</td><td>${fmt(r.open_orders)}</td><td>${fmt(r.delivered)}</td><td>${fmt(r.returned)}</td>
+      <td>${pct(r.cr)}</td><td>${pct(r.dr)}</td><td>${pct(r.ndr)}</td><td>${pct(r.forecast_ndr)}</td>
+      <td>${m(r.profit_delivered)}</td><td>${m(r.forecast_profit_delivered)}</td><td>${m(r.return_loss)}</td><td>${m(r.ads)}</td>
+      <td>${Number(r.orders) ? m(r.cpp) : '—'}</td><td>${Number(r.orders) ? m(r.max_cpp) : '—'}</td>
+      ${nc(r.net)}${nc(r.forecast_net)}
     </tr>`;
   area.innerHTML = `
     <table>
       <thead><tr>
         <th>المنتج</th><th>أوردرات</th><th>متأكد</th><th>في الطريق</th><th>متسلّم</th><th>مرتجع</th>
-        <th>CR</th><th>DR</th><th>NDR</th><th>الصرف</th><th>CPO</th><th>CPP</th><th>CPD</th><th>الصافي بعد الإعلانات</th><th>صافي/متسلّم</th>
+        <th>CR</th><th>DR</th><th>NDR</th><th>NDR متوقّع</th>
+        <th>ربح المتسلّم</th><th>ربح المتسلّم المتوقّع</th><th>خسارة المرتجع</th><th>الإعلانات</th>
+        <th>CPP</th><th>Max CPP</th><th>صافي الربح</th><th>صافي متوقّع</th>
       </tr></thead>
       <tbody>${rows.map((r) => line(r)).join('')}${line(t, true)}</tbody>
-    </table>`;
+    </table>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">
+      <b>صافي الربح</b> = ربح المتسلّم − خسارة المرتجع والملغي (الشحن اللي بيضيع) − الإعلانات.
+      <b>المتوقّع</b> = نفس الحساب + المتوقّع من الأوردرات اللي لسه في الطريق أو مستنية تأكيد، بنسبة تسليم وتأكيد كل منتج في آخر 60 يوم.
+      <b>CPP</b> = الصرف ÷ الأوردرات. <b>Max CPP</b> = أقصى صرف على الأوردر من غير خسارة (ربح المتسلّم ÷ كل الأوردرات).
+      المصاريف التشغيلية مش هنا، هي في صفحة «الأرباح».</p>`;
 }
 
 // ---- التنبيهات ----
