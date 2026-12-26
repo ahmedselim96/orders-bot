@@ -25,6 +25,7 @@ function presetRange(key) {
       return [ymd(first), ymd(last)];
     }
     case 'last60':     return [ymd(addDays(t, -59)), ymd(t)];
+    case 'all':        return [view.startDate || ymd(addDays(t, -365)), ymd(t)];
     default:           return [ymd(new Date(t.getFullYear(), t.getMonth(), 1)), ymd(t)];
   }
 }
@@ -32,7 +33,7 @@ function presetRange(key) {
 const PRESETS = [
   ['today', 'النهارده'], ['yesterday', 'إمبارح'], ['last7', 'آخر 7 أيام'],
   ['last14', 'آخر 14 يوم'], ['this_month', 'الشهر ده'], ['month_no3', 'الشهر ده بدون آخر 3 أيام'],
-  ['last_month', 'الشهر اللي فات'], ['last60', 'آخر 60 يوم'],
+  ['last_month', 'الشهر اللي فات'], ['last60', 'آخر 60 يوم'], ['all', 'من أول المشروع'],
 ];
 
 // شرح كل رقم (بيظهر لما تدوس على ⓘ)
@@ -149,6 +150,12 @@ const view = {
 };
 
 export async function renderDashboard(container, workspace) {
+  if (view.workspace?.id !== workspace.id) {
+    view.startDate = null;
+    const { data: sd } = await supabase.rpc('workspace_start', { p_workspace: workspace.id });
+    view.startDate = sd || null;
+    if (view.preset === 'all' && !view.custom) [view.from, view.to] = presetRange('all');
+  }
   view.workspace = workspace;
   if (!view.from) { const [f, t] = presetRange(view.preset); view.from = f; view.to = t; }
 
