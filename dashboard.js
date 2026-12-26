@@ -40,9 +40,9 @@ const PRESETS = [
 export const TIPS = {
   "stock_total": "عدد القطع الموجودة فعلًا في مخزن نقطة دلوقتي (جاي من نقطة مباشرة).",
   "stock_reserved": "قطع محجوزة لأوردرات اتأكدت ولسه ما اتشحنتش.",
-  "stock_available": "اللي تقدر تبيعه فعلًا = في المخزن − المحجوز.",
+  "stock_available": "عدد القطع اللي تقدر تبيعها فعلًا دلوقتي في مخزن نقطة (بعد ما يتشال المحجوز لأوردرات متأكدة).",
   "stock_daily": "متوسط القطع اللي بتتطلب في اليوم (أوردرات مش ملغية) في آخر 7 أيام.",
-  "doh": "Days On Hand: المتاح للبيع ÷ القطع في اليوم = المخزون يكفي كام يوم بنفس معدل البيع. أحمر = 3 أيام أو أقل (اطلب بضاعة)، أخضر = أكتر من أسبوع.",
+  "doh": "المتاح للبيع ÷ القطع اللي بتتطلب في اليوم = المخزون يكفي كام يوم. أحمر = 3 أيام أو أقل (اطلب بضاعة).  أخضر = أكتر من أسبوع.",
   "stock_est": "المفروض يكون في المخزن حسب الخزنة: اللي اشتريناه − اللي اتسلّم أو في الطريق للعميل − التالف − الناقص. الرقم بين القوسين = الفرق عن عدّ نقطة الفعلي. سالب = نقطة عندها أقل من المفروض (غالبًا مرتجعات لسه في شركة الشحن ما رجعتش الرف، أو ناقص). موجب كبير = مشتريات مش متسجلة في الخزنة.",
  "orders": "كل الأوردرات اللي اتعملت في الفترة دي، بأي حالة (متأكد، ملغي، مرتجع، مستني...).",
  "confirmed": "الأوردرات اللي العميل أكّدها في التليفون: اللي في الشحن + اللي اتسلّمت + اللي رجعت.",
@@ -223,7 +223,7 @@ export async function renderDashboard(container, workspace) {
       </div>
 
       <div class="card breakdown" id="stock-card" hidden>
-        <div class="bd-head"><h2>📦 المخزون و DOH</h2></div><p class="note muted" style="font-size:12.5px;margin:0 0 8px">«في المخزن» و«المتاح» جايين من نقطة مباشرة (بيتحدّثوا كل ساعة). <b>DOH</b> = المتاح للبيع ÷ القطع اللي بتتطلب في اليوم (متوسط آخر 7 أيام) = المخزون يكفي كام يوم.</p>
+        <div class="bd-head"><h2>📦 المخزون و DOH</h2></div><p class="note muted" style="font-size:12.5px;margin:0 0 8px">المتاح للبيع جاي من نقطة مباشرة. <b>DOH</b> = المخزون يكفي كام يوم.</p>
         <div class="table-wrap" id="stock-area"></div>
       </div>
     </section>`;
@@ -299,22 +299,18 @@ async function loadStock() {
   if (error || !data || !data.length) { card.hidden = true; return; }
   card.hidden = false;
   const dohCls = (d) => d == null ? '' : (d <= 3 ? 'pill-down' : d <= 7 ? '' : 'pill-up');
-  const n = (v) => v == null ? '—' : fmt(v);
   area.innerHTML = `
-    <div class="table-wrap"><table class="wide-table">
-      <thead><tr><th>المنتج</th><th>في المخزن ${tip('stock_total')}</th><th>محجوز ${tip('stock_reserved')}</th><th>المتاح للبيع ${tip('stock_available')}</th><th>قطع/يوم ${tip('stock_daily')}</th><th>DOH ${tip('doh')}</th><th>المفروض حسب الخزنة ${tip('stock_est')}</th></tr></thead>
+    <div class="table-wrap"><table>
+      <thead><tr><th>المنتج</th><th>المتاح للبيع ${tip('stock_available')}</th><th>قطع/يوم ${tip('stock_daily')}</th><th>DOH ${tip('doh')}</th></tr></thead>
       <tbody>
         ${data.map((r) => {
-          const diff = r.actual ? r.stock - r.est_stock : null;
+          const av = r.available ?? r.stock;
           return `
           <tr>
             <td class="k">${esc(r.name || r.product_code)}</td>
-            <td>${r.stock === 0 ? '<span class="pill pill-down">صفر</span>' : fmt(r.stock)}${r.actual ? '' : ' <span class="muted" style="font-size:11px">(تقديري)</span>'}</td>
-            <td>${n(r.reserved)}</td>
-            <td><b>${n(r.available)}</b></td>
+            <td>${!av ? '<span class="pill pill-down">صفر</span>' : `<b>${fmt(av)}</b>`}</td>
             <td>${fmt(r.daily_orders)}</td>
             <td>${r.doh == null ? '—' : `<span class="pill ${dohCls(r.doh)}">${r.doh} يوم</span>`}</td>
-            <td class="muted">${fmt(r.est_stock)}${diff ? ` <span style="font-size:11px">(${diff > 0 ? '+' : ''}${fmt(diff)})</span>` : ''}</td>
           </tr>`; }).join('')}
       </tbody>
     </table></div>`;
