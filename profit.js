@@ -77,7 +77,7 @@ export async function renderProfit(container, workspace) {
 
     <section class="card breakdown">
       <div class="bd-head"><h2>📦 ربح كل منتج</h2>
-        <select id="pp-month">${months.map((r) => `<option value="${r.month}">${monthName(r.month)}</option>`).join('')}<option value="all">من أول يوم</option></select></div>
+        <select id="pp-month" class="view-ok">${months.map((r) => `<option value="${r.month}">${monthName(r.month)}</option>`).join('')}<option value="all">من أول يوم</option></select></div>
       <div id="pp-area"><div class="loading">جاري التحميل…</div></div>
       <p class="muted" style="font-size:12px;margin:10px 0 0">المصروف اللي مكتوب عليه اسم منتج (زي كرياتيف أو توالف) بيروح للمنتج ده على طول. باقي المصاريف العامة (مرتبات، اشتراكات، EasyOrders، رسوم تحويل) بتتوزع على المنتجات على حسب عدد الأوردرات المتسلّمة لكل منتج في نفس الفترة.</p>
     </section>

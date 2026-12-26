@@ -149,7 +149,7 @@ export async function renderModeratorAdmin(container, ws, canEdit) {
   container.innerHTML = `
     <section class="card">
       <div class="bd-head"><h2>🧑‍💼 المودريتور والعمولات</h2>
-        <select id="ma-month">${months.map((m) => `<option value="${m}"${m === prevMonth() ? ' selected' : ''}>${monthName(m)}</option>`).join('')}</select></div>
+        <select id="ma-month" class="view-ok">${months.map((m) => `<option value="${m}"${m === prevMonth() ? ' selected' : ''}>${monthName(m)}</option>`).join('')}</select></div>
       <p class="muted" style="margin:0 0 8px">العمولة على كل أوردر اتسلّم من غير مرتجع. أوردرات الشهر بتتقفل يوم ${st?.pay_day || 15} من الشهر اللي بعده (أوردرات ${monthName(prevMonth())} تتقفل يوم ${st?.pay_day || 15} الشهر ده). لضيف مودريتور: صفحة «الفريق» ← الدور «مودريتور».</p>
       <div id="ma-area"><div class="loading">جاري التحميل…</div></div>
       ${canEdit ? `<div class="row" style="gap:8px;margin-top:12px;align-items:end">
