@@ -53,7 +53,8 @@ const PROFIT_CARDS = [
 ];
 const RATE_CARDS = [
   ['confirmation_rate', 'نسبة التأكيد', 'pct'],
-  ['delivery_rate', 'نسبة التسليم', 'pct'],
+  ['delivery_rate', 'نسبة التسليم DR (من اللي اتقفل)', 'pct'],
+  ['net_delivery_rate', 'NDR (المتسلّم من كل الأوردرات)', 'pct'],
   ['cpo', 'تكلفة الأوردر (CPO)', 'money'],
   ['cpo_confirmed', 'تكلفة الأوردر المتأكد', 'money'],
 ];
@@ -299,6 +300,7 @@ async function loadScore() {
     returned: sum('returned'), spend: sum('spend'), profit_orders: sum('profit_orders'), net_after_ads: sum('net_after_ads') };
   const div = (a, b) => (b ? a / b : null);
   t.cr = div(t.confirmed, t.orders); t.dr = div(t.delivered, t.delivered + t.returned);
+  rows.forEach((r) => { r.ndr = div(Number(r.delivered), Number(r.orders)); }); t.ndr = div(t.delivered, t.orders);
   t.cpo = div(t.spend, t.orders); t.cpp = div(t.spend, t.confirmed); t.cpd = div(t.spend, t.delivered);
   t.net_per_delivered = div(t.net_after_ads, t.delivered);
   const m = (v) => (v == null || !isFinite(v) ? '—' : fmt(v, 'money'));
@@ -307,7 +309,7 @@ async function loadScore() {
       <td class="k">${esc(total ? 'الإجمالي' : r.product)}</td>
       <td>${fmt(r.orders)}</td><td>${fmt(r.confirmed)}</td><td>${fmt(r.in_transit)}</td>
       <td>${fmt(r.delivered)}</td><td>${fmt(r.returned)}</td>
-      <td>${pct(r.cr)}</td><td>${pct(r.dr)}</td>
+      <td>${pct(r.cr)}</td><td>${pct(r.dr)}</td><td>${pct(r.ndr)}</td>
       <td>${m(r.spend)}</td><td>${Number(r.orders) ? m(r.cpo) : '—'}</td><td>${Number(r.confirmed) ? m(r.cpp) : '—'}</td><td>${Number(r.delivered) ? m(r.cpd) : '—'}</td>
       <td class="${Number(r.net_after_ads) < 0 ? 'neg' : 'pos'}">${m(r.net_after_ads)}</td>
       <td>${Number(r.delivered) ? m(r.net_per_delivered) : '—'}</td>
@@ -316,7 +318,7 @@ async function loadScore() {
     <table>
       <thead><tr>
         <th>المنتج</th><th>أوردرات</th><th>متأكد</th><th>في الطريق</th><th>متسلّم</th><th>مرتجع</th>
-        <th>CR</th><th>DR</th><th>الصرف</th><th>CPO</th><th>CPP</th><th>CPD</th><th>الصافي بعد الإعلانات</th><th>صافي/متسلّم</th>
+        <th>CR</th><th>DR</th><th>NDR</th><th>الصرف</th><th>CPO</th><th>CPP</th><th>CPD</th><th>الصافي بعد الإعلانات</th><th>صافي/متسلّم</th>
       </tr></thead>
       <tbody>${rows.map((r) => line(r)).join('')}${line(t, true)}</tbody>
     </table>`;
@@ -460,7 +462,7 @@ async function loadBreakdown() {
         <thead><tr>
           <th>${{product_code:'المنتج',governorate:'المحافظة',marketer_code:'المسوّق',status:'الحالة',platform:'المنصة'}[view.dimension]}</th>
           <th>أوردرات</th><th>متأكد</th><th>متسلّم</th><th>مرتجع</th>
-          <th>ربح المتسلّم</th><th>CR</th><th>DR</th><th>صرف</th>
+          <th>ربح المتسلّم</th><th>CR</th><th>DR</th><th>NDR</th><th>صرف</th>
         </tr></thead>
         <tbody>
           ${data.map((r) => `
@@ -473,6 +475,7 @@ async function loadBreakdown() {
               <td>${fmt(r.profit_delivered, 'money')}</td>
               <td>${r.confirmation_rate == null ? '—' : fmt(r.confirmation_rate, 'pct')}</td>
               <td>${r.delivery_rate == null ? '—' : fmt(r.delivery_rate, 'pct')}</td>
+              <td>${Number(r.orders) ? fmt(Number(r.delivered) / Number(r.orders), 'pct') : '—'}</td>
               <td>${fmt(r.ad_spend, 'money')}</td>
             </tr>`).join('')}
         </tbody>

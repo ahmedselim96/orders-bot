@@ -56,7 +56,7 @@ export async function renderTrials(container, workspace) {
       <div class="card breakdown">
         <div class="bd-head"><h2>التجارب الشغّالة</h2></div>
         ${rows.length ? `<div class="table-wrap"><table>
-          <thead><tr><th>المنتج</th><th>عمرها</th><th>أوردرات</th><th>CR</th><th>DR</th><th>الصافي</th><th>الحكم</th><th></th></tr></thead>
+          <thead><tr><th>المنتج</th><th>عمرها</th><th>أوردرات</th><th>CR</th><th>DR</th><th>NDR</th><th>الصافي</th><th>الحكم</th><th></th></tr></thead>
           <tbody>${rows.map((r) => `
             <tr>
               <td class="k">${esc(r.name || r.product_code)}</td>
@@ -64,6 +64,7 @@ export async function renderTrials(container, workspace) {
               <td>${r.orders}</td>
               <td>${pct(r.cr)}</td>
               <td>${pct(r.dr)}</td>
+              <td>${Number(r.orders) ? pct(Number(r.delivered) / Number(r.orders)) : '—'}</td>
               <td class="${Number(r.net) >= 0 ? 'pos' : ''}">${money(r.net)}</td>
               <td><span class="pill ${verdictCls(r.verdict)}">${esc(r.verdict)}</span></td>
               <td>
