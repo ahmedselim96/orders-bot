@@ -2,7 +2,7 @@ import { supabase, esc, toast, arabicError } from './supabaseClient.js';
 
 function money(v) {
   if (v === null || v === undefined || v === '') return '—';
-  return Number(v).toLocaleString('ar-EG', { maximumFractionDigits: 0 }) + ' ج';
+  return Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' ج';
 }
 
 export async function renderProducts(container, workspace) {
@@ -66,9 +66,9 @@ export async function renderProducts(container, workspace) {
                 <tr>
                   <td class="k">${esc(r.grp)}${r.linked ? '' : ' <span class="muted">(مش مربوط)</span>'}</td>
                   <td><details><summary>${(r.variants || []).length} اسم</summary>
-                    <ul class="pv-list">${(r.variants || []).map((v) => `<li>${esc(v.name)} <span class="muted">— ${esc(v.source)} · ${Number(v.orders || 0).toLocaleString('ar-EG')} أوردر</span></li>`).join('')}</ul></details></td>
-                  <td>${Number(r.orders || 0).toLocaleString('ar-EG')}</td>
-                  <td>${r.units_bought ? Number(r.units_bought).toLocaleString('ar-EG') + ' قطعة' : '—'}</td>
+                    <ul class="pv-list">${(r.variants || []).map((v) => `<li>${esc(v.name)} <span class="muted">— ${esc(v.source)} · ${Number(v.orders || 0).toLocaleString('en-US')} أوردر</span></li>`).join('')}</ul></details></td>
+                  <td>${Number(r.orders || 0).toLocaleString('en-US')}</td>
+                  <td>${r.units_bought ? Number(r.units_bought).toLocaleString('en-US') + ' قطعة' : '—'}</td>
                   <td>${r.from_purchases
                     ? `<b>${money(r.unit_cost)}</b> <span class="muted" style="font-size:12px">من الخزنة</span>`
                     : `<input class="cost-inp" data-i="${i}" type="number" step="0.01" min="0" inputmode="decimal" style="width:110px" value="${r.unit_cost == null ? '' : esc(String(r.unit_cost))}" placeholder="0" />`}</td>

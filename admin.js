@@ -5,7 +5,7 @@ const STATUS = { pending: '⏳ مستني التفعيل', active: '✅ شغّا
 
 function fmt(d) {
   if (!d) return '—';
-  return new Date(d).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
+  return new Date(d).toLocaleString('ar-EG-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 export async function renderAdmin(container) {
@@ -30,7 +30,7 @@ export async function renderAdmin(container) {
           <div><dt>اتعمل</dt><dd>${fmt(r.created_at)}</dd></div>
           <div><dt>آخر دخول</dt><dd>${fmt(r.owner_last_sign_in)}</dd></div>
           <div><dt>الأعضاء</dt><dd>${r.members}</dd></div>
-          <div><dt>الأوردرات</dt><dd>${Number(r.orders).toLocaleString('ar-EG')}${r.last_order ? ` (آخر أوردر ${esc(r.last_order)})` : ''}</dd></div>
+          <div><dt>الأوردرات</dt><dd>${Number(r.orders).toLocaleString('en-US')}${r.last_order ? ` (آخر أوردر ${esc(r.last_order)})` : ''}</dd></div>
           <div><dt>الربط</dt><dd>${esc(r.integrations || 'لسه مفيش')}</dd></div>
         </dl>
         <div class="ledger-form"><div class="lf-grid">

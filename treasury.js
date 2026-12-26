@@ -2,7 +2,7 @@ import { supabase, esc, toast, arabicError } from './supabaseClient.js';
 
 function money(v) {
   if (v === null || v === undefined || v === '') return '—';
-  return Number(v).toLocaleString('ar-EG', { maximumFractionDigits: 0 }) + ' ج';
+  return Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' ج';
 }
 
 const LEDGER_TYPES = [

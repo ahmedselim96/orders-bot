@@ -32,7 +32,7 @@ const FIELDS = [
 
 function money(v) {
   if (v === null || v === undefined || v === '' || Number.isNaN(Number(v))) return '—';
-  return Number(v).toLocaleString('ar-EG', { maximumFractionDigits: 0 }) + ' ج';
+  return Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' ج';
 }
 
 function norm(s) {
@@ -133,9 +133,9 @@ export async function renderSetup(container, workspace) {
       <h2>📦 الأوردرات المرفوعة</h2>
       ${imported.length ? `<div class="table-wrap"><table class="table">
         <thead><tr><th>الفلفلمنت</th><th>عدد الأوردرات</th><th>من</th><th>لحد</th><th></th></tr></thead>
-        <tbody>${imported.map((r) => `<tr><td>${esc(SOURCE_LABEL[r.source] || r.source)}</td><td>${Number(r.orders).toLocaleString('ar-EG')}</td>
+        <tbody>${imported.map((r) => `<tr><td>${esc(SOURCE_LABEL[r.source] || r.source)}</td><td>${Number(r.orders).toLocaleString('en-US')}</td>
           <td>${esc(r.first_date || '')}</td><td>${esc(r.last_date || '')}</td>
-          <td>${Number(r.uploaded) ? `<button class="btn btn-ghost btn-sm imp-del" data-src="${esc(r.source)}" type="button">امسح المرفوع من هنا (${Number(r.uploaded).toLocaleString('ar-EG')})</button>` : '<span class="muted">اتنقل وقت التجهيز</span>'}</td></tr>`).join('')}</tbody>
+          <td>${Number(r.uploaded) ? `<button class="btn btn-ghost btn-sm imp-del" data-src="${esc(r.source)}" type="button">امسح المرفوع من هنا (${Number(r.uploaded).toLocaleString('en-US')})</button>` : '<span class="muted">اتنقل وقت التجهيز</span>'}</td></tr>`).join('')}</tbody>
       </table></div>` : '<p class="muted">لسه مفيش أوردرات مرفوعة.</p>'}
     </section>`;
 
@@ -215,7 +215,7 @@ export async function renderSetup(container, workspace) {
     btn.disabled = false;
     if (error) return toast(arabicError(error), true);
     settings[fsSel.value] = { ...(settings[fsSel.value] || {}), fee_per_shipped: num(v.fee_per_shipped), internal_fee: num(v.internal_fee), return_mode: v.return_mode, return_fixed: num(v.return_fixed), return_tiers: tiers, promos };
-    toast(`اتحفظ، واتعاد حساب ${Number(data || 0).toLocaleString('ar-EG')} أوردر.`);
+    toast(`اتحفظ، واتعاد حساب ${Number(data || 0).toLocaleString('en-US')} أوردر.`);
   };
   drawFs();
 
@@ -226,7 +226,7 @@ export async function renderSetup(container, workspace) {
       if (!confirm(`متأكد إنك عايز تمسح الأوردرات المرفوعة من ${name}؟`)) return;
       const { data, error } = await supabase.rpc('delete_imported_orders', { p_workspace: workspace.id, p_source: b.dataset.src });
       if (error) return toast(arabicError(error), true);
-      toast(`اتمسح ${Number(data || 0).toLocaleString('ar-EG')} أوردر.`);
+      toast(`اتمسح ${Number(data || 0).toLocaleString('en-US')} أوردر.`);
       renderSetup(container, workspace);
     };
   });
@@ -275,7 +275,7 @@ function drawMapping(area, workspace, source, headers, rows, done) {
   const map = autoMap(headers);
   const opt = (sel) => `<option value="">—</option>` + headers.map((h, i) => `<option value="${i}"${sel === i ? ' selected' : ''}>${esc(h)}</option>`).join('');
   area.innerHTML = `
-    <p class="muted">لقيت <b>${rows.length.toLocaleString('ar-EG')}</b> صف. اتأكد إن كل خانة جنبها العمود الصح من ملفك.</p>
+    <p class="muted">لقيت <b>${rows.length.toLocaleString('en-US')}</b> صف. اتأكد إن كل خانة جنبها العمود الصح من ملفك.</p>
     <div class="ledger-form"><div class="lf-grid" id="imp-map">
       ${FIELDS.map((f) => `<label>${esc(f.label)}${f.req ? ' *' : ''}<select data-f="${f.key}">${opt(map[f.key])}</select></label>`).join('')}
       <label>من تاريخ (اختياري)<input type="date" id="imp-from" /></label>
@@ -301,7 +301,7 @@ function drawMapping(area, workspace, source, headers, rows, done) {
     statusMap = Object.fromEntries(Object.keys(counts).map((k) => [k, statusMap[k] || guessStatus(k)]));
     box.innerHTML = `<p class="muted" style="margin-top:12px">الحالات اللي في ملفك، وكل حالة هتتحسب إيه:</p>
       <div class="table-wrap"><table class="table"><thead><tr><th>الحالة في الملف</th><th>عدد</th><th>تتحسب</th></tr></thead><tbody>
-      ${Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td>${esc(k)}</td><td>${n.toLocaleString('ar-EG')}</td>
+      ${Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td>${esc(k)}</td><td>${n.toLocaleString('en-US')}</td>
         <td><select class="imp-st" data-raw="${esc(k)}">${Object.entries(STATUS_LABEL).map(([s, l]) => `<option value="${s}"${statusMap[k] === s ? ' selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('')}
       </tbody></table></div>`;
     box.querySelectorAll('.imp-st').forEach((s) => { s.onchange = () => { statusMap[s.dataset.raw] = s.value; drawPreview(); }; });
@@ -349,8 +349,8 @@ function drawMapping(area, workspace, source, headers, rows, done) {
       dup && `${dup} متكرر في الملف`, before && `${before} قبل التاريخ اللي اخترته`,
     ].filter(Boolean);
     area.querySelector('#imp-preview').innerHTML = `
-      <p style="margin:12px 0 6px"><b>هيترفع ${out.length.toLocaleString('ar-EG')} أوردر:</b>
-        ${Object.entries(by).map(([s, v]) => `${STATUS_LABEL[s]} ${v.n.toLocaleString('ar-EG')} (${money(v.t)})`).join(' · ')}</p>
+      <p style="margin:12px 0 6px"><b>هيترفع ${out.length.toLocaleString('en-US')} أوردر:</b>
+        ${Object.entries(by).map(([s, v]) => `${STATUS_LABEL[s]} ${v.n.toLocaleString('en-US')} (${money(v.t)})`).join(' · ')}</p>
       ${skipped.length ? `<p class="muted">هيتساب: ${skipped.join('، ')}.</p>` : ''}
       ${noItems ? `<p class="muted">⚠️ ${noItems} أوردر من غير منتجات، فتكلفتهم مش هتتحسب.</p>` : ''}
       ${out[0] ? `<p class="muted">مثال: أوردر ${esc(out[0].external_id)} — ${esc(out[0].ordered_at.slice(0, 10))} — ${esc(out[0].items.map((i) => `${i.quantity}× ${i.product_name}`).join('، ') || 'من غير منتجات')} — ${money(out[0].total_price)}</p>` : ''}`;
@@ -368,7 +368,7 @@ function drawMapping(area, workspace, source, headers, rows, done) {
     let protectedCount = 0;
     try {
       for (let i = 0; i < out.length; i += 500) {
-        btn.textContent = `بيترفع… ${Math.min(i + 500, out.length).toLocaleString('ar-EG')} من ${out.length.toLocaleString('ar-EG')}`;
+        btn.textContent = `بيترفع… ${Math.min(i + 500, out.length).toLocaleString('en-US')} من ${out.length.toLocaleString('en-US')}`;
         const { data: r, error } = await supabase.rpc('import_orders', { p_workspace: workspace.id, p_source: source, p_orders: out.slice(i, i + 500) });
         if (error) throw error;
         protectedCount += Number(r?.protected || 0);
@@ -376,7 +376,7 @@ function drawMapping(area, workspace, source, headers, rows, done) {
       btn.textContent = 'بحسب التكاليف…';
       const { error } = await supabase.rpc('import_orders_finish', { p_workspace: workspace.id });
       if (error) throw error;
-      toast(`اترفع ${(out.length - protectedCount).toLocaleString('ar-EG')} أوردر${protectedCount ? ` (واتساب ${protectedCount.toLocaleString('ar-EG')} كانوا موجودين من الربط أو نقل قديم)` : ''}. اربط المنتجات الجديدة من صفحة المنتجات لو ظهرلك تنبيه.`);
+      toast(`اترفع ${(out.length - protectedCount).toLocaleString('en-US')} أوردر${protectedCount ? ` (واتساب ${protectedCount.toLocaleString('en-US')} كانوا موجودين من الربط أو نقل قديم)` : ''}. اربط المنتجات الجديدة من صفحة المنتجات لو ظهرلك تنبيه.`);
       done();
     } catch (err) {
       toast(arabicError(err), true); btn.disabled = false; btn.textContent = 'ارفع الأوردرات';

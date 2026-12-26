@@ -5,7 +5,7 @@ import { tip } from './dashboard.js';
 // الأرباح شهر بشهر + الفوركاست + ربح كل منتج + الشركاء
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const monthName = (m) => { const [y, mm] = m.split('-'); return `${AR_MONTHS[Number(mm) - 1]} ${y}`; };
-const money = (v) => (v == null || !isFinite(v) ? '—' : Math.round(Number(v)).toLocaleString('ar-EG') + ' ج');
+const money = (v) => (v == null || !isFinite(v) ? '—' : Math.round(Number(v)).toLocaleString('en-US') + ' ج');
 const pct = (v) => (v == null ? '—' : (Number(v) * 100).toFixed(1) + '%');
 const cls = (v) => (Number(v) < 0 ? 'neg' : 'pos');
 const verdict = (v) => (Number(v) >= 0 ? '<span class="pill pill-up">✅ مكسب</span>' : '<span class="pill pill-down">🔻 خسارة</span>');
@@ -125,7 +125,7 @@ export async function renderProfit(container, workspace) {
 
 
 // ---- المؤشرات (ROAS / ROI ...) + مخطط الهدف ----
-const num = (v, d = 1) => (v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('ar-EG', { maximumFractionDigits: d }));
+const num = (v, d = 1) => (v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: d }));
 const pc0 = (v) => (v == null || !isFinite(v) ? '—' : Math.round(v * 100) + '%');
 const GT = {
   roas: 'ROAS = إيراد الأوردرات المتسلّمة ÷ صرف الإعلانات. يعني كل جنيه إعلانات جاب كام جنيه مبيعات متسلّمة. «أقل حد» = الـ ROAS اللي تحته بتخسر (بعد تكلفة البضاعة والشحن ونقطة والمرتجع).',

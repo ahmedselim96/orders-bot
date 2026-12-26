@@ -9,7 +9,7 @@ const RAW = {
 const ST = { pending: 'مستني تأكيد', confirmed: 'متأكد', in_progress: 'في الطريق', delivered: 'اتسلّم', returned: 'مرتجع', cancelled: 'ملغي', on_hold: 'متأجل' };
 const pillCls = (s) => (s === 'delivered' ? 'pill-up' : s === 'returned' || s === 'cancelled' ? 'pill-down' : 'pill-flat');
 const statusTxt = (o) => RAW[o.status_raw] || ST[o.status] || o.status_raw || '—';
-const money = (v) => Math.round(Number(v || 0)).toLocaleString('ar-EG') + ' ج';
+const money = (v) => Math.round(Number(v || 0)).toLocaleString('en-US') + ' ج';
 const cairoToday = () => new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const monthName = (m) => `${AR_MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;

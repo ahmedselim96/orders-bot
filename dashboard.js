@@ -128,9 +128,9 @@ const SOURCE_LABEL = { taager: 'تاجر', safqa: 'صفقة', easyorders: 'EasyO
 function fmt(value, kind) {
   if (value === null || value === undefined || value === '') return '—';
   const n = Number(value);
-  if (kind === 'money') return n.toLocaleString('ar-EG', { maximumFractionDigits: 0 }) + ' ج';
+  if (kind === 'money') return n.toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' ج';
   if (kind === 'pct') return (n * 100).toFixed(1) + '%';
-  return n.toLocaleString('ar-EG');
+  return n.toLocaleString('en-US');
 }
 
 function changePill(pct) {

@@ -1,6 +1,6 @@
 import { supabase, esc, toast, arabicError } from './supabaseClient.js';
 
-function money(v) { return v == null ? '—' : Number(v).toLocaleString('ar-EG', { maximumFractionDigits: 0 }) + ' ج'; }
+function money(v) { return v == null ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }) + ' ج'; }
 function pct(v) { return v == null ? '—' : (Number(v) * 100).toFixed(0) + '%'; }
 function verdictCls(v) {
   if (!v) return '';
