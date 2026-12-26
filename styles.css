@@ -271,12 +271,23 @@ tbody tr:hover { background: var(--bg); }
 .ledger-form .lf-note { grid-column: 1 / -1; }
 .del-entry { color: var(--danger); }
 
-@media (max-width: 600px) {
-  .topbar { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .topbar { flex-wrap: wrap; padding: 10px 12px; gap: 8px; }
   .topbar select { max-width: 150px; }
-  .card { padding: 16px; }
-  .kpi-value { font-size: 21px; }
-  .nav button { padding: 7px 10px; }
+  /* القايمة: سطر لوحده تحت، وبتتسحب بالعرض بدل ما توسّع الصفحة */
+  .nav { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 2px; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav button { padding: 7px 10px; white-space: nowrap; flex: 0 0 auto; }
+  .container { padding: 14px 10px 40px; }
+  .card { padding: 14px; overflow-x: auto; } /* أي جدول عريض يتسحب جوه الكارت */
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpi { padding: 12px; }
+  .kpi-value { font-size: 20px; }
+  .bd-head { flex-wrap: wrap; gap: 8px; }
+  table { font-size: 13px; }
+  th, td { white-space: nowrap; }
+  .mod-amount { font-size: 24px; }
+  input, select, textarea { font-size: 16px; } /* iPhone ما يعملش زوم لما تكتب */
 }
 
 /* أرقام موجبة / سالبة */
