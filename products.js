@@ -8,11 +8,7 @@ function money(v) {
 export async function renderProducts(container, workspace) {
   container.innerHTML = `<section class="dash"><div class="loading">جاري تحميل المنتجات…</div></section>`;
 
-  let { data: rows, error } = await supabase
-    .from('products')
-    .select('product_code, name, stock, unit_cost, unit_price')
-    .eq('workspace_id', workspace.id)
-    .order('name');
+  let { data: rows, error } = await supabase.rpc('products_by_group', { p_workspace: workspace.id });
   if (error) {
     container.innerHTML = `<section class="dash"><div class="card"><p class="muted">${esc(arabicError(error))}</p></div></section>`;
     return;
@@ -61,19 +57,22 @@ export async function renderProducts(container, workspace) {
           <button class="btn btn-ghost btn-sm" id="refresh-products" type="button">تحديث القائمة</button>
         </div>
         ${rows.length ? `
+        <p class="muted" style="margin:0 0 10px">كل منتج بيظهر مرة واحدة، حتى لو اسمه مختلف في كل فلفلمنت. دوس على «الأسماء» تشوف هو مكتوب إزاي في كل مكان.</p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>المنتج</th><th>الكود</th><th>المخزون</th><th>تكلفة الوحدة</th><th>سعر البيع (اختياري)</th></tr></thead>
+            <thead><tr><th>المنتج</th><th>الأسماء في الفلفلمنتات</th><th>أوردرات</th><th>اتشترى</th><th>تكلفة القطعة</th><th>سعر البيع (اختياري)</th></tr></thead>
             <tbody>
-              ${rows.map((r) => `
+              ${rows.map((r, i) => `
                 <tr>
-                  <td class="k">${esc(r.name || r.product_code)}</td>
-                  <td class="muted">${esc(r.product_code)}</td>
-                  <td>${r.stock == null ? '—' : esc(String(r.stock))}</td>
-                  <td><input class="cost-inp" data-code="${esc(r.product_code)}" type="number" step="0.01" min="0"
-                        inputmode="decimal" style="width:110px" value="${r.unit_cost == null ? '' : esc(String(r.unit_cost))}" placeholder="0" /></td>
-                  <td><input class="price-inp" data-code="${esc(r.product_code)}" type="number" step="0.01" min="0"
-                        inputmode="decimal" style="width:110px" value="${r.unit_price == null ? '' : esc(String(r.unit_price))}" placeholder="—" /></td>
+                  <td class="k">${esc(r.grp)}${r.linked ? '' : ' <span class="muted">(مش مربوط)</span>'}</td>
+                  <td><details><summary>${(r.variants || []).length} اسم</summary>
+                    <ul class="pv-list">${(r.variants || []).map((v) => `<li>${esc(v.name)} <span class="muted">— ${esc(v.source)} · ${Number(v.orders || 0).toLocaleString('ar-EG')} أوردر</span></li>`).join('')}</ul></details></td>
+                  <td>${Number(r.orders || 0).toLocaleString('ar-EG')}</td>
+                  <td>${r.units_bought ? Number(r.units_bought).toLocaleString('ar-EG') + ' قطعة' : '—'}</td>
+                  <td>${r.from_purchases
+                    ? `<b>${money(r.unit_cost)}</b> <span class="muted" style="font-size:12px">من الخزنة</span>`
+                    : `<input class="cost-inp" data-i="${i}" type="number" step="0.01" min="0" inputmode="decimal" style="width:110px" value="${r.unit_cost == null ? '' : esc(String(r.unit_cost))}" placeholder="0" />`}</td>
+                  <td><input class="price-inp" data-i="${i}" type="number" step="0.01" min="0" inputmode="decimal" style="width:110px" value="${r.unit_price == null ? '' : esc(String(r.unit_price))}" placeholder="—" /></td>
                 </tr>`).join('')}
             </tbody>
           </table>
@@ -110,10 +109,12 @@ export async function renderProducts(container, workspace) {
 
   const saveBtn = container.querySelector('#save-costs');
   if (saveBtn) saveBtn.onclick = async () => {
-    const costs = [...container.querySelectorAll('.cost-inp')].map((inp) => {
-      const code = inp.dataset.code;
-      const priceInp = container.querySelector(`.price-inp[data-code="${CSS.escape(code)}"]`);
-      return { code, cost: inp.value.trim(), price: priceInp ? priceInp.value.trim() : '' };
+    const costs = [];
+    rows.forEach((r, i) => {
+      const ci = container.querySelector(`.cost-inp[data-i="${i}"]`);
+      const pi = container.querySelector(`.price-inp[data-i="${i}"]`);
+      const cost = ci ? ci.value.trim() : (r.unit_cost == null ? '' : String(r.unit_cost));
+      (r.codes || []).forEach((code) => costs.push({ code, cost, price: pi ? pi.value.trim() : '' }));
     });
     saveBtn.disabled = true;
     try {

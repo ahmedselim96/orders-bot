@@ -284,3 +284,7 @@ td.neg { color: var(--danger); }
 .fs-pick { margin-bottom: 8px; }
 .fs-pick label { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; }
 .fs-row { align-items: end; border-top: 1px dashed var(--border); padding-top: 8px; margin-top: 8px; }
+
+.pv-list { margin: 6px 0 0; padding-inline-start: 18px; font-size: 13px; }
+.pv-list li { margin: 2px 0; }
+details summary { cursor: pointer; color: var(--primary); }
