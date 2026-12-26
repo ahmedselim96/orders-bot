@@ -183,11 +183,11 @@ export async function renderTreasury(container, workspace) {
 }
 
 // كارت "الربح فين": رأس المال + الربح الصافي = الكاش + البضاعة + اللي عند المزوّدين + رصيد الإعلانات
-function whereCard(d) {
+export function whereCard(d) {
   const row = (label, v, hint, strong) => `<tr><td class="k">${label}${hint ? `<div class="muted" style="margin:0;font-weight:400;font-size:12px">${hint}</div>` : ''}</td>
     <td class="${Number(v) < 0 ? 'neg' : ''}">${strong ? `<b>${money(v)}</b>` : money(v)}</td></tr>`;
   return `<div class="card breakdown">
-    <div class="bd-head"><h2>💡 الربح فين؟</h2></div>
+    <div class="bd-head"><h2>💡 رأس المال والربح موجودين فين؟</h2></div>
     <p class="muted" style="margin:0 0 10px">الربح مش كله كاش في البنك: جزء منه بضاعة في المخزن، وجزء لسه عند شركة الشحن، وجزء رصيد في أكونتات الإعلانات.</p>
     <div class="table-wrap"><table><tbody>
       ${row('رأس المال', d.capital)}
@@ -202,6 +202,7 @@ function whereCard(d) {
       ${row('🚚 لسه عند نقطة', d.noqta, 'تقديري: صافي المتسلّم والمرتجع − اللي اتحوّل')}
       ${row('📣 رصيد في أكونتات الإعلانات', d.ads_balance, 'اللي اتشحن − اللي اتصرف فعلًا')}
       ${row('⚖️ فروقات وتسويات', d.other, 'تسويات شوبزي المقفولة، شحن أوردرات في الطريق، تقريب')}
+      ${row('= المجموع', Number(d.cash)+Number(d.goods_in_transit||0)+Number(d.stock)+Number(d.claims||0)+Number(d.noqta)+Number(d.ads_balance)+Number(d.other), Math.abs(Number(d.other)) <= 1000 ? '✓ مطابق للمفروض يكون معاكم' : '⚠️ الفرق كبير، راجع الخزنة', true)}
     </tbody></table></div>
   </div>`;
 }

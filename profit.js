@@ -1,5 +1,5 @@
 import { supabase, esc, toast, arabicError } from './supabaseClient.js';
-import { partnersTable } from './treasury.js';
+import { partnersTable, whereCard } from './treasury.js';
 
 // الأرباح شهر بشهر + الفوركاست + ربح كل منتج + الشركاء
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -87,19 +87,7 @@ export async function renderProfit(container, workspace) {
       ${partners.length ? partnersTable(partners) : '<div class="muted empty">مفيش شركاء متسجّلين. لو الشغل شراكة، ضيف الشركاء من صفحة الخزنة.</div>'}
     </section>
 
-    ${w ? `<section class="card">
-      <h2>🧮 مراجعة الأرقام</h2>
-      <p class="muted" style="margin:0 0 8px">رأس المال + المكسب من أول يوم − سحوبات الشركاء لازم يساوي الفلوس والبضاعة اللي موجودة فعلًا.</p>
-      <dl class="meta adm-meta">
-        <div><dt>المفروض يكون معاكم</dt><dd>${money(w.should_have)}</dd></div>
-        <div><dt>كاش في الخزنة</dt><dd>${money(w.cash)}</dd></div>
-        <div><dt>عند الفلفلمنت</dt><dd>${money(w.noqta)}</dd></div>
-        <div><dt>بضاعة في المخزن (بالتكلفة)</dt><dd>${money(Number(w.stock) + Number(w.goods_in_transit || 0))}</dd></div>
-        <div><dt>رصيد أكونتات الإعلانات</dt><dd>${money(w.ads_balance)}</dd></div>
-        <div><dt>مستحقات عند المزوّدين</dt><dd>${money(w.claims)}</dd></div>
-        <div><dt>فرق مش متفسّر</dt><dd class="${Math.abs(Number(w.other)) > 1000 ? 'neg' : ''}">${money(w.other)}</dd></div>
-      </dl>
-    </section>` : ''}`;
+    ${w ? whereCard(w) : ''}`;
 
   const sel = container.querySelector('#pp-month');
   const loadProducts = async () => {
