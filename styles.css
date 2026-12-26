@@ -266,3 +266,17 @@ tbody tr:hover { background: var(--bg); }
 /* أرقام موجبة / سالبة */
 td.pos { color: var(--primary); }
 td.neg { color: var(--danger); }
+
+/* المسوق (مشاهدة بس): مفيش أي أداة تعديل */
+.role-viewer [data-admin],
+.role-viewer #app form,
+.role-viewer #app .alert-actions,
+.role-viewer #app .btn:not(.view-ok),
+.role-viewer #app .link.del-entry,
+.role-viewer #app .link-sel,
+.role-viewer #app input[type=file],
+.role-viewer #app .claim-how,
+.role-viewer #app .claim-amount { display: none !important; }
+.role-viewer #app input:not(.view-ok):not([data-filter]),
+.role-viewer #app select:not(.view-ok) { pointer-events: none; background: transparent; }
+.role-viewer .topbar::after { content: 'مشاهدة بس'; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--wait-bg, #fff4d6); color: var(--wait-text, #8a5a00); margin-inline-start: 8px; }

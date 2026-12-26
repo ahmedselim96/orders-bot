@@ -10,7 +10,7 @@ const wsSelect = document.getElementById('workspace-select');
 const logoutBtn = document.getElementById('logout-btn');
 const nav = document.getElementById('nav');
 
-const state = { user: null, workspaces: [], currentWs: null, page: 'dashboard' };
+const state = { user: null, workspaces: [], currentWs: null, page: 'dashboard', role: null };
 
 // ---------------------------------------------------------------------
 // مصادر الربط
@@ -160,6 +160,12 @@ async function loadWorkspaces() {
   state.currentWs = data.find((w) => w.id === saved) || data[0] || null;
   wsSelect.innerHTML = data.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('') + '<option value="__new">+ عميل جديد</option>';
   if (state.currentWs) wsSelect.value = state.currentWs.id;
+  state.role = null;
+  if (state.currentWs && state.user) {
+    const { data: m } = await supabase.from('workspace_members').select('role')
+      .eq('workspace_id', state.currentWs.id).eq('user_id', state.user.id).maybeSingle();
+    state.role = m?.role || null;
+  }
   wsSelect.classList.toggle('hidden', data.length === 0);
 }
 
@@ -343,6 +349,66 @@ async function deleteIntegration(provider, row) {
 }
 
 // ---------------------------------------------------------------------
+// الفريق: المدير يضيف مسوقين (مشاهدة بس) أو مديرين
+// ---------------------------------------------------------------------
+const ROLE_LABELS = { owner: 'صاحب الحساب', admin: 'مدير (تعديل)', viewer: 'مسوق (مشاهدة بس)' };
+
+async function renderTeam() {
+  const ws = state.currentWs;
+  app.innerHTML = '<div class="loading">جاري التحميل…</div>';
+  const { data: rows, error } = await supabase.rpc('team_list', { p_workspace: ws.id });
+  if (error) { app.innerHTML = ''; return toast(arabicError(error), true); }
+  app.innerHTML = `
+    <section class="card">
+      <h2>👥 الفريق</h2>
+      <p class="muted">ضيف المسوقين بإيميل وباسورد إنت بتحددهم. المسوق بيشوف كل اللوحة بس مايقدرش يعدّل أي حاجة. المدير بيقدر يعدّل زيك.</p>
+      <form id="team-form" class="form ledger-form">
+        <label>الإيميل<input name="email" type="email" required autocomplete="off" /></label>
+        <label>الباسورد (لو حساب جديد)<input name="password" type="text" minlength="8" autocomplete="new-password" placeholder="8 حروف أو أرقام على الأقل" /></label>
+        <label>الدور<select name="role"><option value="viewer">مسوق (مشاهدة بس)</option><option value="admin">مدير (تعديل)</option></select></label>
+        <button class="btn btn-primary" type="submit">إضافة</button>
+      </form>
+      <p class="muted" style="font-size:12px">لو الإيميل عنده حساب أصلًا، هيتضاف للمشروع بالباسورد بتاعه، والباسورد اللي هنا مش هيتغيّر. ابعت للمسوق: لينك الموقع app.sellytiq.com + الإيميل + الباسورد.</p>
+    </section>
+    <section class="card">
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>الإيميل</th><th>الدور</th><th>من</th><th></th></tr></thead>
+        <tbody>${rows.map((r) => `<tr>
+          <td>${esc(r.email)}${r.is_me ? ' <span class="muted">(إنت)</span>' : ''}</td>
+          <td>${esc(ROLE_LABELS[r.role] || r.role)}</td>
+          <td>${formatDate(r.created_at)}</td>
+          <td>${r.role !== 'owner' && !r.is_me ? `<button class="btn btn-ghost btn-sm team-del" data-id="${esc(r.user_id)}" data-email="${esc(r.email)}" type="button">شيل</button>` : ''}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>
+    </section>`;
+  app.querySelector('#team-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.currentTarget; const v = Object.fromEntries(new FormData(f).entries());
+    const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+    try {
+      const { data, error: fe } = await supabase.functions.invoke('team-add', {
+        body: { workspace_id: ws.id, email: v.email.trim(), password: v.password, role: v.role },
+      });
+      if (fe) {
+        let msg = fe.message;
+        try { const b = await fe.context.json(); if (b?.error) msg = b.error; } catch (_e) { /* */ }
+        throw new Error(msg);
+      }
+      toast(data?.existing_account ? 'اتضاف (الحساب كان موجود بالباسورد بتاعه).' : data?.updated ? 'اتغيّر الدور.' : 'اتضاف — ابعتله الإيميل والباسورد.');
+      await renderTeam();
+    } catch (err) { toast(err.message || 'حصلت مشكلة', true); } finally { btn.disabled = false; }
+  };
+  app.querySelectorAll('.team-del').forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm(`متأكد إنك عايز تشيل ${b.dataset.email} من المشروع؟`)) return;
+      const { error: de } = await supabase.rpc('team_remove', { p_workspace: ws.id, p_user: b.dataset.id });
+      if (de) return toast(arabicError(de), true);
+      toast('اتشال.'); await renderTeam();
+    };
+  });
+}
+
+// ---------------------------------------------------------------------
 // التنقل
 // ---------------------------------------------------------------------
 function renderNav() {
@@ -356,8 +422,12 @@ async function route() {
   try { await loadWorkspaces(); }
   catch (err) { app.innerHTML = ''; return toast(arabicError(err), true); }
   if (!state.currentWs) return renderCreateWorkspace(false);
+  const viewer = state.role === 'viewer';
+  document.body.classList.toggle('role-viewer', viewer);
+  if (viewer && ['integrations', 'team'].includes(state.page)) state.page = 'dashboard';
   renderNav();
-  if (state.page === 'integrations') await renderIntegrations();
+  if (state.page === 'team') await renderTeam();
+  else if (state.page === 'integrations') await renderIntegrations();
   else if (state.page === 'treasury') await renderTreasury(app, state.currentWs);
   else if (state.page === 'products') await renderProducts(app, state.currentWs);
   else if (state.page === 'trials') await renderTrials(app, state.currentWs);

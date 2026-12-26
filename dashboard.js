@@ -120,10 +120,10 @@ export async function renderDashboard(container, workspace) {
           <button class="chip chip-clear" id="clear-filters">مسح الفلاتر</button>
         </div>
         <div class="daterange" id="daterange" ${view.custom ? '' : 'hidden'}>
-          <input type="date" id="from" value="${view.from}" />
+          <input type="date" class="view-ok" id="from" value="${view.from}" />
           <span>→</span>
-          <input type="date" id="to" value="${view.to}" />
-          <button class="btn btn-primary btn-sm" id="apply-range">تطبيق</button>
+          <input type="date" class="view-ok" id="to" value="${view.to}" />
+          <button class="btn btn-primary btn-sm view-ok" id="apply-range">تطبيق</button>
         </div>
         <div class="filters" id="filters"></div>
         <div class="range-label" id="range-label"></div>
@@ -330,7 +330,7 @@ async function loadAlerts() {
   if (error || !data || !data.length) { area.innerHTML = ''; return; }
   const order = { critical: 0, warning: 1, info: 2 };
   data.sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9));
-  const icon = (k) => ({ product_loss: '📉', cpp_high: '💸', stock_zero_campaign: '🚨', sync_stale: '🔌', stock_test: '🧪', claims_open: '🧾', foreign_orders: '🚫', foreign_blocked: '🚫', awaiting_stock: '📦', missing_cost: '🏷️', unknown_status: '❓' }[k] || '⚠️');
+  const icon = (k) => ({ product_loss: '📉', cpp_high: '💸', stock_zero_campaign: '🚨', sync_stale: '🔌', stock_test: '🧪', claims_open: '🧾', foreign_orders: '🚫', foreign_blocked: '🚫', noqta_unrecorded: '🏦', noqta_balance: '⚖️', awaiting_stock: '📦', missing_cost: '🏷️', unknown_status: '❓' }[k] || '⚠️');
   area.innerHTML = `
     <div class="alerts">
       ${data.map((a, i) => `
