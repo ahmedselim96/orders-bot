@@ -7,6 +7,7 @@ import { renderTreasury } from './treasury.js';
 import { renderTrials } from './trials.js';
 import { renderProducts } from './products.js';
 import { renderProfit } from './profit.js';
+import { renderModerator, renderModeratorAdmin } from './moderator.js';
 
 const app = document.getElementById('app');
 const wsSelect = document.getElementById('workspace-select');
@@ -367,7 +368,7 @@ async function deleteIntegration(provider, row) {
 // ---------------------------------------------------------------------
 // الفريق: المدير يضيف مسوقين (مشاهدة بس) أو مديرين
 // ---------------------------------------------------------------------
-const ROLE_LABELS = { owner: 'صاحب الحساب', admin: 'مدير (تعديل)', viewer: 'مسوق (مشاهدة بس)' };
+const ROLE_LABELS = { owner: 'صاحب الحساب', admin: 'مدير (تعديل)', viewer: 'مسوق (مشاهدة بس)', moderator: 'مودريتور (لوحتها بس)' };
 
 async function renderTeam() {
   const ws = state.currentWs;
@@ -381,7 +382,7 @@ async function renderTeam() {
       <form id="team-form" class="form ledger-form">
         <label>الإيميل<input name="email" type="email" required autocomplete="off" /></label>
         <label>الباسورد (لو حساب جديد)<input name="password" type="text" minlength="8" autocomplete="new-password" placeholder="8 حروف أو أرقام على الأقل" /></label>
-        <label>الدور<select name="role"><option value="viewer">مسوق (مشاهدة بس)</option><option value="admin">مدير (تعديل)</option></select></label>
+        <label>الدور<select name="role"><option value="viewer">مسوق (مشاهدة بس)</option><option value="admin">مدير (تعديل)</option><option value="moderator">مودريتور (لوحة أوردراتها وعمولتها بس)</option></select></label>
         <button class="btn btn-primary" type="submit">إضافة</button>
       </form>
       <p class="muted" style="font-size:12px">لو الإيميل عنده حساب أصلًا، هيتضاف للمشروع بالباسورد بتاعه، والباسورد اللي هنا مش هيتغيّر. ابعت للمسوق: لينك الموقع app.sellytiq.com + الإيميل + الباسورد.</p>
@@ -459,6 +460,16 @@ async function route() {
   catch (err) { app.innerHTML = ''; return toast(arabicError(err), true); }
   document.querySelector('[data-page="admin"]')?.classList.toggle('hidden', !state.platformAdmin);
   if (state.page === 'admin' && state.platformAdmin) { renderNav(); return renderAdmin(app); }
+  document.body.classList.remove('role-moderator');
+  if (!state.currentWs && !state.platformAdmin) {
+    // مودريتور: بتشوف لوحتها بس
+    const { data: mw } = await supabase.rpc('my_moderator_workspaces');
+    if (mw && mw.length) {
+      document.body.classList.add('role-moderator');
+      wsSelect.classList.add('hidden'); renderNav();
+      return renderModerator(app, mw[0]);
+    }
+  }
   if (!state.currentWs) return renderCreateWorkspace(false);
   if (!workspaceOpen(state.currentWs) && !state.platformAdmin) { renderNav(); return renderLocked(state.currentWs); }
   const viewer = state.role === 'viewer';
@@ -472,6 +483,7 @@ async function route() {
   else if (state.page === 'products') await renderProducts(app, state.currentWs);
   else if (state.page === 'trials') await renderTrials(app, state.currentWs);
   else if (state.page === 'profit') await renderProfit(app, state.currentWs);
+  else if (state.page === 'moderators') await renderModeratorAdmin(app, state.currentWs, !viewer);
   else await renderDashboard(app, state.currentWs);
 }
 

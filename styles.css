@@ -310,3 +310,7 @@ details summary { cursor: pointer; color: var(--primary); }
 .adm-st { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); }
 .adm-active { color: #1e8e5a; } .adm-pending { color: #b7791f; } .adm-suspended { color: var(--danger); }
 .adm-meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin: 12px 0; }
+
+.mod-commission { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; padding: 18px 20px; border-radius: var(--radius); color: #fff; background: linear-gradient(90deg, #12907f, #2b3a8c); }
+.mod-amount { font-size: 28px; font-weight: 800; }
+body.role-moderator #nav [data-page] { display: none; }
