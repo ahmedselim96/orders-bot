@@ -35,6 +35,36 @@ const PRESETS = [
   ['last_month', 'الشهر اللي فات'], ['last60', 'آخر 60 يوم'],
 ];
 
+// شرح كل رقم (بيظهر لما تدوس على ⓘ)
+export const TIPS = {
+ "orders": "كل الأوردرات اللي اتعملت في الفترة دي، بأي حالة (متأكد، ملغي، مرتجع، مستني...).",
+ "confirmed": "الأوردرات اللي العميل أكّدها في التليفون: اللي في الشحن + اللي اتسلّمت + اللي رجعت.",
+ "delivered": "الأوردرات اللي العميل استلمها ودفع فلوسها.",
+ "in_progress": "أوردرات متأكدة ولسه ما اتقفلتش: بتتجهّز أو مع شركة الشحن أو مستنية استوك. هتتحول لمتسلّم أو مرتجع.",
+ "pending": "أوردرات لسه ما اتكلمش فيها العميل للتأكيد.",
+ "on_hold": "أوردرات العميل طلب يأجّلها أو متعلّقة لسبب مؤقت.",
+ "profit": "ربح كل أوردرات الفترة لو كلها اتسلّمت (السعر − الشحن − تكلفة القطع). رقم نظري.",
+ "profit_confirmed": "ربح الأوردرات المتأكدة بس (اللي في الشحن + المتسلّم + المرتجع) لو كلها اتسلّمت.",
+ "profit_delivered": "الربح الحقيقي من الأوردرات اللي اتسلّمت فعلًا: السعر − الشحن − تكلفة القطع.",
+ "forecast_profit_delivered": "ربح المتسلّم + الربح المتوقّع من الأوردرات اللي لسه في الطريق أو مستنية تأكيد، محسوب بنسبة التسليم والتأكيد لكل منتج في آخر 60 يوم.",
+ "profit_in_progress": "ربح الأوردرات اللي في الطريق لو كلها اتسلّمت. مش كله هيتحقق، جزء منه هيرجع.",
+ "return_loss": "الفلوس اللي ضاعت على المرتجع والملغي بعد الشحن (شحن رايح وجاي ورسوم). رقم بالسالب.",
+ "ad_spend": "صرف الإعلانات على ميتا (وتيك توك لو متربط) في نفس الفترة.",
+ "net_profit": "ربح المتسلّم − خسارة المرتجع − الإعلانات. ده اللي كسبته فعلًا قبل المصاريف التشغيلية (المرتبات وغيره، دي في صفحة الأرباح).",
+ "forecast_net": "صافي الربح + المتوقّع من الأوردرات اللي لسه مفتوحة. ده اللي متوقّع تقفل عليه الفترة دي.",
+ "avg_profit": "متوسط ربح الأوردر الواحد المتسلّم.",
+ "confirmation_rate": "CR: كام في المية من الأوردرات العميل أكّدها.",
+ "delivery_rate": "DR: من الأوردرات اللي اتقفلت (اتسلّمت أو رجعت)، كام في المية اتسلّم.",
+ "net_delivery_rate": "NDR: من كل الأوردرات اللي اتعملت، كام في المية اتسلّم فعلًا.",
+ "forecast_ndr": "NDR المتوقّع بعد ما الأوردرات المفتوحة تتقفل.",
+ "max_cpp": "أقصى مبلغ تصرفه إعلانات على الأوردر الواحد من غير ما تخسر = ربح المتسلّم ÷ كل الأوردرات. لو تكلفة الأوردر أعلى منه يبقى خسران.",
+ "cpo": "تكلفة الأوردر = الصرف ÷ كل الأوردرات.",
+ "cpo_confirmed": "تكلفة الأوردر المتأكد = الصرف ÷ الأوردرات المتأكدة."
+};
+export const tip = (t) => t ? `<button type="button" class="info-i view-ok" data-tip="${esc(t)}" aria-label="شرح">ⓘ</button>` : '';
+// أرقام لحظية: المقارنة بالفترة اللي فاتت ملهاش معنى
+const NO_CHANGE = new Set(['in_progress', 'pending', 'on_hold', 'profit_in_progress']);
+
 // كروت: [key في الـ KPIs, العنوان, النوع]
 const ORDER_CARDS = [
   ['orders', 'الأوردرات', 'count'],
@@ -326,10 +356,10 @@ async function loadScore() {
   area.innerHTML = `
     <table>
       <thead><tr>
-        <th>المنتج</th><th>أوردرات</th><th>متأكد</th><th>في الطريق</th><th>متسلّم</th><th>مرتجع</th>
-        <th>CR</th><th>DR</th><th>NDR</th><th>NDR متوقّع</th>
-        <th>ربح المتسلّم</th><th>ربح المتسلّم المتوقّع</th><th>خسارة المرتجع</th><th>الإعلانات</th>
-        <th>CPP</th><th>Max CPP</th><th>صافي الربح</th><th>صافي متوقّع</th>
+        <th>المنتج</th><th>أوردرات ${tip(TIPS.orders)}</th><th>متأكد ${tip(TIPS.confirmed)}</th><th>في الطريق ${tip(TIPS.in_progress)}</th><th>متسلّم ${tip(TIPS.delivered)}</th><th>مرتجع</th>
+        <th>CR ${tip(TIPS.confirmation_rate)}</th><th>DR ${tip(TIPS.delivery_rate)}</th><th>NDR ${tip(TIPS.net_delivery_rate)}</th><th>NDR متوقّع ${tip(TIPS.forecast_ndr)}</th>
+        <th>ربح المتسلّم ${tip(TIPS.profit_delivered)}</th><th>ربح المتسلّم المتوقّع ${tip(TIPS.forecast_profit_delivered)}</th><th>خسارة المرتجع ${tip(TIPS.return_loss)}</th><th>الإعلانات ${tip(TIPS.ad_spend)}</th>
+        <th>CPP ${tip('الصرف ÷ الأوردرات: الإعلانات كلّفتك كام على كل أوردر.')}</th><th>Max CPP ${tip(TIPS.max_cpp)}</th><th>صافي الربح ${tip(TIPS.net_profit)}</th><th>صافي متوقّع ${tip(TIPS.forecast_net)}</th>
       </tr></thead>
       <tbody>${rows.map((r) => line(r)).join('')}${line(t, true)}</tbody>
     </table>
@@ -449,9 +479,9 @@ async function loadKpis() {
     <div class="kpi-grid">
       ${cards.map(([k, label, kind]) => `
         <div class="kpi">
-          <div class="kpi-label">${label}</div>
+          <div class="kpi-label">${label} ${tip(TIPS[k])}</div>
           <div class="kpi-value">${fmt(cur[k], kind)}</div>
-          ${changePill(chg[k])}
+          ${NO_CHANGE.has(k) ? '' : changePill(chg[k])}
         </div>`).join('')}
     </div>`;
 
@@ -513,6 +543,21 @@ async function loadBreakdown() {
     ${showNet ? `<p class="muted" style="font-size:12px;margin:8px 0 0">«بعد الإعلانات» = ربح الأوردرات اللي اتقفلت (المتسلّم − خسارة المرتجع) − الصرف. «مصاريف» = مصاريف المنتج نفسه + نصيبه من المصاريف العامة حسب عدد المتسلّم. «الصافي» = بعد الإعلانات − المصاريف، ونفس رقم صفحة الأرباح.</p>`
       : isProduct ? '<p class="muted" style="font-size:12px;margin:8px 0 0">الصافي بعد الإعلانات والمصاريف بيظهر لما تشيل الفلاتر.</p>' : ''}`;
 }
+
+// ---- شرح الأرقام (ⓘ) ----
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.info-i');
+  document.querySelectorAll('.tip-pop').forEach((x) => { if (!b || x.dataset.for !== b.dataset.tip) x.remove(); });
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  if (document.querySelector('.tip-pop')) { document.querySelector('.tip-pop').remove(); return; }
+  const pop = document.createElement('div'); pop.className = 'tip-pop'; pop.dataset.for = b.dataset.tip; pop.textContent = b.dataset.tip;
+  document.body.appendChild(pop);
+  const r = b.getBoundingClientRect(); const w = Math.min(300, window.innerWidth - 16);
+  pop.style.width = w + 'px';
+  pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  pop.style.top = (r.bottom + window.scrollY + 6) + 'px';
+});
 
 // ---- الفلاتر ----
 async function loadOptions() {
