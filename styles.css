@@ -11,38 +11,38 @@
   --wait-bg: #fff4e0; --wait-text: #8a5300;
   --err-bg: #fdecea;  --err-text: #a3261b;
   --off-bg: #eef0f3;  --off-text: #5f6673;
-  --radius: 12px;
+  --radius: 14px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #111317;
-    --surface: #1a1d23;
-    --text: #eceef2;
-    --muted: #a0a7b4;
-    --border: #2a2f37;
-    --primary: #3fae8f;
-    --primary-text: #0d1512;
+    --bg: #0b1220;
+    --surface: #131c2e;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --border: #22304a;
+    --primary: #22c592;
+    --primary-text: #04130d;
     --danger: #f0695c;
-    --ok-bg: #12352a;   --ok-text: #7fd8b4;
+    --ok-bg: #0e2e2a;   --ok-text: #5ee0b2;
     --wait-bg: #3a2c12; --wait-text: #f3c26b;
     --err-bg: #3c1714;  --err-text: #f5978d;
-    --off-bg: #23272e;  --off-text: #a0a7b4;
+    --off-bg: #1b2638;  --off-text: #94a3b8;
   }
 }
 :root[data-theme="dark"] {
-    --bg: #111317;
-    --surface: #1a1d23;
-    --text: #eceef2;
-    --muted: #a0a7b4;
-    --border: #2a2f37;
-    --primary: #3fae8f;
-    --primary-text: #0d1512;
+    --bg: #0b1220;
+    --surface: #131c2e;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --border: #22304a;
+    --primary: #22c592;
+    --primary-text: #04130d;
     --danger: #f0695c;
-    --ok-bg: #12352a;   --ok-text: #7fd8b4;
+    --ok-bg: #0e2e2a;   --ok-text: #5ee0b2;
     --wait-bg: #3a2c12; --wait-text: #f3c26b;
     --err-bg: #3c1714;  --err-text: #f5978d;
-    --off-bg: #23272e;  --off-text: #a0a7b4;
+    --off-bg: #1b2638;  --off-text: #94a3b8;
   }
 
 .theme-btn { font-size: 16px; line-height: 1; padding: 6px 10px; }
@@ -357,3 +357,8 @@ body.role-moderator #nav [data-page] { display: none; }
 .kpi.kpi-good { border-color: color-mix(in srgb, #22c55e 55%, var(--border)); }
 .kpi.kpi-bad { border-color: color-mix(in srgb, #ef4444 60%, var(--border)); }
 #goal-form label { display:flex; flex-direction:column; gap:4px; font-size:13px; }
+/* ألوان شبه بوابة نقطة: كروت جوه الكروت أفتح سنة، والكارت الكويس بخلفية خضرا خفيفة */
+.card .kpi { background: color-mix(in srgb, var(--text) 3%, var(--surface)); }
+.kpi.kpi-good { background: color-mix(in srgb, var(--primary) 9%, var(--surface)); }
+.kpi.kpi-bad { background: color-mix(in srgb, #ef4444 7%, var(--surface)); }
+.kpi-grid .kpi { border-radius: 16px; }
