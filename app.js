@@ -1,3 +1,4 @@
+import { renderSetup } from './setup.js';
 import { supabase, esc, toast, arabicError, localStorageGet, localStorageSet } from './supabaseClient.js';
 import { SUPABASE_URL } from './config.js';
 import { renderDashboard } from './dashboard.js';
@@ -424,9 +425,10 @@ async function route() {
   if (!state.currentWs) return renderCreateWorkspace(false);
   const viewer = state.role === 'viewer';
   document.body.classList.toggle('role-viewer', viewer);
-  if (viewer && ['integrations', 'team'].includes(state.page)) state.page = 'dashboard';
+  if (viewer && ['integrations', 'team', 'setup'].includes(state.page)) state.page = 'dashboard';
   renderNav();
   if (state.page === 'team') await renderTeam();
+  else if (state.page === 'setup') await renderSetup(app, state.currentWs);
   else if (state.page === 'integrations') await renderIntegrations();
   else if (state.page === 'treasury') await renderTreasury(app, state.currentWs);
   else if (state.page === 'products') await renderProducts(app, state.currentWs);

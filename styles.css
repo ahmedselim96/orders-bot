@@ -280,3 +280,7 @@ td.neg { color: var(--danger); }
 .role-viewer #app input:not(.view-ok):not([data-filter]),
 .role-viewer #app select:not(.view-ok) { pointer-events: none; background: transparent; }
 .role-viewer .topbar::after { content: 'مشاهدة بس'; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--wait-bg, #fff4d6); color: var(--wait-text, #8a5a00); margin-inline-start: 8px; }
+
+.fs-pick { margin-bottom: 8px; }
+.fs-pick label { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; }
+.fs-row { align-items: end; border-top: 1px dashed var(--border); padding-top: 8px; margin-top: 8px; }
