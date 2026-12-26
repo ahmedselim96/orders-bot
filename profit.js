@@ -1,5 +1,6 @@
 import { supabase, esc, toast, arabicError } from './supabaseClient.js';
 import { partnersTable, whereCard } from './treasury.js';
+import { tip } from './dashboard.js';
 
 // الأرباح شهر بشهر + الفوركاست + ربح كل منتج + الشركاء
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -87,8 +88,10 @@ export async function renderProfit(container, workspace) {
       ${partners.length ? partnersTable(partners) : '<div class="muted empty">مفيش شركاء متسجّلين. لو الشغل شراكة، ضيف الشركاء من صفحة الخزنة.</div>'}
     </section>
 
-    ${w ? whereCard(w) : ''}`;
+    ${w ? whereCard(w) : ''}
+    <section class="card breakdown" id="growth-card"><div class="loading">جاري التحميل…</div></section>`;
 
+  renderGrowth(container.querySelector('#growth-card'), workspace);
   const sel = container.querySelector('#pp-month');
   const loadProducts = async () => {
     const area = container.querySelector('#pp-area');
@@ -116,4 +119,101 @@ export async function renderProfit(container, workspace) {
       </tbody></table></div>`;
   };
   if (sel) { sel.onchange = loadProducts; loadProducts(); }
+}
+
+
+// ---- المؤشرات (ROAS / ROI ...) + مخطط الهدف ----
+const num = (v, d = 1) => (v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('ar-EG', { maximumFractionDigits: d }));
+const pc0 = (v) => (v == null || !isFinite(v) ? '—' : Math.round(v * 100) + '%');
+const GT = {
+  roas: 'ROAS = إيراد الأوردرات المتسلّمة ÷ صرف الإعلانات. يعني كل جنيه إعلانات جاب كام جنيه مبيعات متسلّمة. «أقل حد» = الـ ROAS اللي تحته بتخسر (بعد تكلفة البضاعة والشحن ونقطة والمرتجع).',
+  cpp: 'CPP = صرف الإعلانات ÷ عدد الأوردرات المتسلّمة = تكلفة الإعلان على الأوردر اللي اتسلّم فعلًا. «أقصى حد» = ربح الأوردر المتسلّم بعد خسارة المرتجع؛ لو الـ CPP عدّاه تبقى خسران.',
+  cpo: 'CPO = صرف الإعلانات ÷ كل الأوردرات اللي جت (قبل التأكيد). «أقصى حد» = أعلى CPO تقدر تدفعه من غير خسارة بنسب التأكيد والتسليم الحالية.',
+  aov: 'AOV = متوسط قيمة الأوردر المتسلّم. لو زوّدته (باندل، قطعتين، upsell) الربح بيزيد من غير صرف إعلانات زيادة.',
+  roi_ads: 'ROI الإعلانات = صافي الربح بعد الإعلانات ÷ الإعلانات. 100% يعني كل جنيه إعلانات رجّع جنيه مكسب صافي فوقه.',
+  margin: 'هامش الربح الصافي = الربح بعد الإعلانات والمصاريف ÷ إيراد المتسلّم.',
+  roi_cap: 'ROI رأس المال = صافي الربح من أول المشروع ÷ رأس المال اللي اتحط.',
+  roi_month: 'العائد الشهري = المكسب الصافي المتوقع في الشهر بالمعدل الحالي ÷ الفلوس اللي معاكم دلوقتي (رأس المال + الأرباح). ده معدل نمو فلوسكم في الشهر.',
+};
+const tipBtn = (k) => tip(GT[k]);
+async function renderGrowth(el, workspace) {
+  if (!el) return;
+  const { data: g, error } = await supabase.rpc('growth_snapshot', { p_workspace: workspace.id, p_days: 30 });
+  if (error || !g) { el.innerHTML = `<div class="muted empty">${error ? esc(arabicError(error)) : 'مفيش داتا'}</div>`; return; }
+  const N = (k) => Number(g[k]) || 0;
+  const d = N('delivered_cnt'), rev = N('revenue_delivered'), ads = N('ad_spend'), days = N('days');
+  const grossAfterReturns = N('profit_delivered') + N('return_loss');           // ربح قبل الإعلانات بعد خسارة المرتجع
+  const fcDel = d + (N('forecast_profit_delivered') - N('profit_delivered')) / (N('avg_profit') || 1);
+  const pace = N('forecast_net_after_expenses') / days;                            // مكسب صافي متوقع في اليوم
+  const netPerDel = fcDel ? N('forecast_net_after_expenses') / fcDel : 0;
+  const m = {
+    aov: d ? rev / d : null, roas: ads ? rev / ads : null, be_roas: grossAfterReturns > 0 ? rev / grossAfterReturns : null,
+    cpp: d ? ads / d : null, be_cpp: d ? grossAfterReturns / d : null, cpo: N('cpo'), max_cpo: N('max_cpp'),
+    roi_ads: ads ? N('net_profit') / ads : null, margin: rev ? N('net_after_expenses') / rev : null,
+    roi_cap: N('capital') ? N('profit_all') / N('capital') : null,
+    roi_month: N('equity') ? (pace * 30) / N('equity') : null,
+  };
+  const card = (label, val, sub, t, cls = '') => `<div class="kpi ${cls}"><div class="kpi-label">${label} ${tipBtn(t)}</div><div class="kpi-value">${val}</div>${sub ? `<div class="muted" style="font-size:12px">${sub}</div>` : ''}</div>`;
+  const good = (a, b) => (a != null && b != null ? (a >= b ? 'kpi-good' : 'kpi-bad') : '');
+  // اقتراحات حسب الأرقام
+  const tips = [];
+  if (m.roas && m.be_roas) {
+    if (m.roas >= m.be_roas * 1.6) tips.push(`ROAS ${num(m.roas)} وأقل حد ${num(m.be_roas)}: فيه مساحة تزوّد الصرف على المنتجات الكسبانة تدريجي (20–30% كل يومين) وتراقب الـ CPP ما يعدّيش ${money(m.be_cpp)}.`);
+    else if (m.roas < m.be_roas * 1.15) tips.push(`ROAS ${num(m.roas)} قريب من حد الخسارة ${num(m.be_roas)}: وقّف الحملات اللي الـ CPP فيها أعلى من ${money(m.be_cpp)} قبل ما تزوّد صرف.`);
+  }
+  if (N('confirmation_rate') && N('confirmation_rate') < 0.65) tips.push(`نسبة التأكيد ${pc0(N('confirmation_rate'))}: كل 5% زيادة في التأكيد ≈ ${num((N('orders') * 0.05 * N('delivery_rate') * netPerDel) / days * 30, 0)} ج مكسب زيادة في الشهر من غير ما تصرف جنيه إعلانات زيادة.`);
+  if (N('delivery_rate') && N('delivery_rate') < 0.65) tips.push(`نسبة التسليم من المؤكد ${pc0(N('delivery_rate'))}: كل 5% زيادة ≈ ${num((N('confirmed') * 0.05 * netPerDel) / days * 30, 0)} ج في الشهر. ركّز على تأكيد العنوان والميعاد ورسالة قبل الشحن.`);
+  if (N('stock') && N('equity') && N('stock') / N('equity') > 0.5) tips.push(`${pc0(N('stock') / N('equity'))} من فلوسكم بضاعة في المخزن: بيع الراكد (عروض/باندل) بيحوّله كاش يتصرف على الإعلانات.`);
+
+  const defTarget = Math.ceil((N('equity') * 1.5) / 50000) * 50000;
+  const defDate = new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10);
+  el.innerHTML = `
+    <div class="bd-head"><h2>🎯 المؤشرات والهدف</h2></div>
+    <p class="muted" style="margin:0 0 10px">آخر ${days} يوم (${esc(g.from)} → ${esc(g.to)}). الأرقام المتوقعة بتحسب الأوردرات اللي لسه في الطريق بنسبة التسليم المعتادة.</p>
+    <div class="kpi-grid">
+      ${card('ROAS', num(m.roas), `أقل حد (تعادل): ${num(m.be_roas)}`, 'roas', good(m.roas, m.be_roas))}
+      ${card('CPP', money(m.cpp), `أقصى حد: ${money(m.be_cpp)}`, 'cpp', good(m.be_cpp, m.cpp))}
+      ${card('CPO', money(m.cpo), `أقصى حد: ${money(m.max_cpo)}`, 'cpo', good(m.max_cpo, m.cpo))}
+      ${card('AOV', money(m.aov), '', 'aov')}
+      ${card('ROI الإعلانات', pc0(m.roi_ads), '', 'roi_ads', good(m.roi_ads, 0))}
+      ${card('هامش الربح الصافي', pc0(m.margin), '', 'margin', good(m.margin, 0))}
+      ${card('ROI رأس المال', pc0(m.roi_cap), `من أول المشروع (${num(N('days_since_start'), 0)} يوم)`, 'roi_cap')}
+      ${card('العائد الشهري', pc0(m.roi_month), `≈ ${money(pace * 30)} في الشهر`, 'roi_month')}
+    </div>
+    <h3 style="margin:18px 0 8px">عشان نوصل لـ…</h3>
+    <form id="goal-form" class="view-ok" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+      <label>رأس المال المستهدف (ج)<input id="goal-t" type="number" min="0" step="1000" value="${defTarget}"></label>
+      <label>قبل يوم<input id="goal-d" type="date" value="${defDate}"></label>
+    </form>
+    <div id="goal-out" style="margin-top:10px"></div>
+    ${tips.length ? `<h3 style="margin:18px 0 8px">💡 اقتراحات من أرقامك</h3><ul style="margin:0;padding-inline-start:20px;line-height:1.9">${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}`;
+  const out = el.querySelector('#goal-out');
+  const calc = () => {
+    const T = Number(el.querySelector('#goal-t').value) || 0;
+    const end = new Date(el.querySelector('#goal-d').value);
+    const left = Math.max(1, Math.ceil((end - Date.now()) / 864e5));
+    const need = T - N('equity');
+    if (need <= 0) { out.innerHTML = `<p class="pos">✅ إنتوا عدّيتوا الهدف ده: معاكم ${money(N('equity'))}.</p>`; return; }
+    const perDay = need / left;
+    const eta = pace > 0 ? Math.ceil(need / pace) : null;
+    const etaDate = eta ? new Date(Date.now() + eta * 864e5).toISOString().slice(0, 10) : null;
+    const curDel = fcDel / days, reqDel = netPerDel > 0 ? perDay / netPerDel : null;
+    const ndr = N('forecast_ndr') || N('net_delivery_rate');
+    const reqOrders = reqDel && ndr ? reqDel / ndr : null;
+    const curOrders = N('orders') / days;
+    const ok = pace >= perDay;
+    out.innerHTML = `<div class="table-wrap"><table><tbody>
+      <tr><td class="k">معاكم دلوقتي</td><td>${money(N('equity'))}</td></tr>
+      <tr><td class="k">محتاجين تكسبوا</td><td><b>${money(need)}</b> في ${num(left, 0)} يوم = ${money(perDay)} في اليوم</td></tr>
+      <tr><td class="k">بتكسبوا دلوقتي (متوقع)</td><td class="${ok ? 'pos' : 'neg'}">${money(pace)} في اليوم ${ok ? '✅ كفاية' : `(محتاجين ×${num(perDay / (pace || 1))})`}</td></tr>
+      <tr><td class="k">بالمعدل ده هتوصلوا</td><td>${etaDate ? `بعد ${num(eta, 0)} يوم (حوالي ${etaDate})` : '—'}</td></tr>
+      ${ok ? '' : `<tr><td class="k">عشان توصلوا في الميعاد محتاجين</td><td>
+        ${reqDel ? `<b>${num(reqDel)}</b> أوردر متسلّم في اليوم (دلوقتي ${num(curDel)})` : '—'}<br>
+        ${reqOrders ? `= حوالي <b>${num(reqOrders, 0)}</b> أوردر في اليوم بنسبة NDR ${pc0(ndr)} (دلوقتي ${num(curOrders, 0)})` : ''}<br>
+        ${reqOrders && m.cpo ? `= صرف إعلانات حوالي <b>${money(reqOrders * m.cpo)}</b> في اليوم لو الـ CPO فضل ${money(m.cpo)} (دلوقتي ${money(ads / days)})` : ''}
+      </td></tr>`}
+    </tbody></table></div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">الحساب بيفترض إن المكسب كله بيتساب في الشغل (من غير سحوبات)، وإن المكسب في الأوردر المتسلّم بعد الإعلانات والمصاريف فاضل ${money(netPerDel)}. لما الصرف يزيد غالبًا الـ CPO بيغلى شوية، فاعتبر ده أقل تقدير.</p>`;
+  };
+  el.querySelector('#goal-t').oninput = calc; el.querySelector('#goal-d').onchange = calc; calc();
 }

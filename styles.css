@@ -353,3 +353,7 @@ body.role-moderator #nav [data-page] { display: none; }
 :root[data-theme="dark"] { color-scheme: dark; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; } }
 .table-wrap { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+
+.kpi.kpi-good { border-color: color-mix(in srgb, #22c55e 55%, var(--border)); }
+.kpi.kpi-bad { border-color: color-mix(in srgb, #ef4444 60%, var(--border)); }
+#goal-form label { display:flex; flex-direction:column; gap:4px; font-size:13px; }
