@@ -88,10 +88,12 @@ export async function renderProfit(container, workspace) {
       ${partners.length ? partnersTable(partners) : '<div class="muted empty">مفيش شركاء متسجّلين. لو الشغل شراكة، ضيف الشركاء من صفحة الخزنة.</div>'}
     </section>
 
+    ${partners.length ? salaryCard(months, partners) : ''}
     ${w ? whereCard(w) : ''}
     <section class="card breakdown" id="growth-card"><div class="loading">جاري التحميل…</div></section>`;
 
   renderGrowth(container.querySelector('#growth-card'), workspace);
+  wireSalary(container, months, partners);
   const sel = container.querySelector('#pp-month');
   const loadProducts = async () => {
     const area = container.querySelector('#pp-area');
@@ -216,4 +218,72 @@ async function renderGrowth(el, workspace) {
     <p class="muted" style="font-size:12px;margin:6px 0 0">الحساب بيفترض إن المكسب كله بيتساب في الشغل (من غير سحوبات)، وإن المكسب في الأوردر المتسلّم بعد الإعلانات والمصاريف فاضل ${money(netPerDel)}. لما الصرف يزيد غالبًا الـ CPO بيغلى شوية، فاعتبر ده أقل تقدير.</p>`;
   };
   el.querySelector('#goal-t').oninput = calc; el.querySelector('#goal-d').onchange = calc; calc();
+}
+
+
+// ---- لو الربح اتوزع مرتب شهري على الشركاء + هدف الدخل الشهري ----
+function monthPartners(partners, m) {
+  const end = m + '-31', start = m + '-01';
+  return partners.filter((p) => (!p.join_date || p.join_date <= end) && (!p.leave_date || p.leave_date >= start)).length || 1;
+}
+function fullMonthNet(r) {
+  // الشهر الحالي: المتوقع لحد النهارده متمدّد على الشهر كله
+  if (r.month !== nowMonth()) return Number(r.net);
+  const [y, mm] = r.month.split('-').map(Number);
+  const dim = new Date(y, mm, 0).getDate();
+  const day = Number(new Date(Date.now() + 2 * 3600000).toISOString().slice(8, 10));
+  return (Number(r.net_fc) / day) * dim;
+}
+function salaryCard(months, partners) {
+  const rows = [...months].sort((a, b) => a.month.localeCompare(b.month));
+  return `<section class="card breakdown" id="salary-card">
+    <div class="bd-head"><h2>💼 لو الربح اتوزّع مرتب شهري</h2></div>
+    <p class="muted" style="margin:0 0 10px">صافي ربح كل شهر (بعد الإعلانات والمصاريف) مقسوم على الشركاء اللي كانوا موجودين في الشهر ده. ده حساب بس، مش سحب فعلي.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>الشهر</th><th>صافي الربح</th><th>عدد الشركاء</th><th>مرتب كل شريك</th></tr></thead>
+      <tbody>${rows.map((r) => {
+        const n = monthPartners(partners, r.month), net = fullMonthNet(r), cur = r.month === nowMonth();
+        return `<tr><td class="k">${monthName(r.month)}${cur ? ' <span class="muted" style="font-size:11px">(متوقع للشهر كله)</span>' : ''}</td>
+          <td class="${cls(net)}">${money(net)}</td><td>${n}</td><td class="${cls(net)}"><b>${money(net / n)}</b></td></tr>`;
+      }).join('')}</tbody>
+    </table></div>
+    <h3 style="margin:18px 0 8px">هدف الدخل الشهري</h3>
+    <form id="sal-form" class="view-ok" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+      <label style="display:flex;flex-direction:column;gap:4px;font-size:13px">عايز كل شريك ياخد في الشهر (ج)<input id="sal-t" type="number" min="0" step="1000" value="50000"></label>
+    </form>
+    <div id="sal-out" style="margin-top:10px"></div>
+  </section>`;
+}
+function wireSalary(container, months, partners) {
+  const el = container.querySelector('#salary-card'); if (!el) return;
+  const rows = [...months].sort((a, b) => a.month.localeCompare(b.month));
+  const last = rows[rows.length - 1]; if (!last) return;
+  const n = partners.filter((p) => !p.leave_date).length || 1;
+  const now = fullMonthNet(last);
+  // ربح الأوردر المتسلّم بعد الإعلانات والمصاريف (من آخر شهر مقفول)
+  const closed = rows.filter((r) => r.month !== nowMonth()).slice(-1)[0];
+  const perDel = closed && Number(closed.delivered) ? Number(closed.net) / Number(closed.delivered) : null;
+  const curDel = closed ? Number(closed.delivered) : null;
+  const calc = () => {
+    const T = Number(el.querySelector('#sal-t').value) || 0;
+    const need = T * n;
+    const out = el.querySelector('#sal-out');
+    if (now >= need) { out.innerHTML = `<p class="pos">✅ الشهر ده بيغطي ${money(T)} لكل شريك.</p>`; return; }
+    const x = need / Math.max(now, 1);
+    const sc = [0.10, 0.15, 0.20, 0.30].map((g) => {
+      const mths = Math.ceil(Math.log(x) / Math.log(1 + g));
+      const d = new Date(); d.setMonth(d.getMonth() + mths);
+      return `<tr><td>${Math.round(g * 100)}% في الشهر</td><td>${mths} شهر</td><td>${AR_MONTHS[d.getMonth()]} ${d.getFullYear()}</td></tr>`;
+    }).join('');
+    out.innerHTML = `<div class="table-wrap"><table><tbody>
+      <tr><td class="k">محتاجين صافي ربح في الشهر</td><td><b>${money(need)}</b> (${n} شركاء × ${money(T)})</td></tr>
+      <tr><td class="k">الشهر ده (متوقع)</td><td>${money(now)} = ${money(now / n)} لكل شريك</td></tr>
+      <tr><td class="k">يعني محتاجين</td><td><b>×${num(x)}</b> من الربح الحالي</td></tr>
+      ${perDel ? `<tr><td class="k">بالأوردرات</td><td>حوالي <b>${num(need / perDel, 0)}</b> أوردر متسلّم في الشهر (${num(need / perDel / 30, 0)} في اليوم)، دلوقتي ${num(curDel, 0)} في الشهر، لو الصافي في الأوردر فضل ${money(perDel)}</td></tr>` : ''}
+    </tbody></table></div>
+    <p class="muted" style="margin:10px 0 6px">هنوصل إمتى؟ على حسب الربح بيكبر قد إيه كل شهر:</p>
+    <div class="table-wrap"><table><thead><tr><th>لو الربح بيزيد</th><th>هنوصل بعد</th><th>حوالي</th></tr></thead><tbody>${sc}</tbody></table></div>
+    <p class="muted" style="font-size:12px;margin:6px 0 0">الربح بيكبر لما المكسب يتساب في الشغل (بضاعة وإعلانات أكتر). لو الشركاء سحبوا كل الربح، النمو بيقف.</p>`;
+  };
+  el.querySelector('#sal-t').oninput = calc; calc();
 }
