@@ -502,15 +502,13 @@ wsSelect.onchange = async () => {
   await route();
 };
 
-logoutBtn.onclick = async () => {
+logoutBtn.onclick = () => {
   logoutBtn.disabled = true;
-  // local: بيمسح الجلسة من الجهاز حتى لو السيرفر ما ردّش
-  try { await supabase.auth.signOut({ scope: 'local' }); } catch (_e) { /* نكمّل */ }
+  // بنمسح الدخول من الجهاز الأول (signOut ساعات بيعلّق على الموبايل ومابيرجعش)
   try { Object.keys(localStorage).filter((k) => k.startsWith('sb-')).forEach((k) => localStorage.removeItem(k)); } catch (_e) { /* */ }
-  state.user = null; state.currentWs = null; state.page = 'dashboard';
-  document.body.classList.remove('role-moderator', 'role-viewer');
-  logoutBtn.disabled = false;
-  renderAuth();
+  try { sessionStorage.clear(); } catch (_e) { /* */ }
+  Promise.race([supabase.auth.signOut({ scope: 'local' }).catch(() => {}), new Promise((r) => setTimeout(r, 800))])
+    .finally(() => { window.location.replace(window.location.pathname); });
 };
 
 // فاتح / غامق: بيتحفظ على الجهاز، وأول مرة بيمشي على إعداد الجهاز
