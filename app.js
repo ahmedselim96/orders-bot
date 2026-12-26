@@ -37,6 +37,9 @@ const PROVIDERS = [
   { id: 'noqta', name: 'نقطة', desc: 'سحب كل الأوردرات والحالات والتسليم والمرتجع والتحصيل من نظام نقطة (ASEL) عن طريق التوكن.',
     fields: [{ key: 'token', label: 'توكن نقطة (Webhook Token)', type: 'password', autocomplete: 'off' }],
     toSecret: (v) => v.token.trim() },
+  { id: 'noqta_api', name: 'نقطة — المخزن والمحفظة', desc: 'سحب المخزن وحركاته والمحفظة والسحوبات من نقطة. من لوحة نقطة ← مفاتيح الـ API ← اكتب اسم (مثلًا Sellytiq) ← إنشاء مفتاح، وانسخه هنا. المفتاح قراءة بس.',
+    fields: [{ key: 'token', label: 'مفتاح الـ API (بيبدأ بـ nqm_)', type: 'password', autocomplete: 'off' }],
+    toSecret: (v) => v.token.trim() },
   { id: 'meta', name: 'Meta Ads', desc: 'سحب الصرف اليومي. التوكن لازم يكون System User بصلاحية ads_read بس.',
     fields: [
       { key: 'token', label: 'System User Token', type: 'password', autocomplete: 'off' },
