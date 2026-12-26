@@ -333,17 +333,30 @@ async function loadFunnel() {
 // ---- أداء المنتجات ----
 async function loadScore() {
   const area = document.getElementById('score-area');
-  if (!area) return;
-  const { data, error } = await supabase.rpc('product_perf', {
-    p_workspace: view.workspace.id, p_from: view.from, p_to: view.to,
-  });
+  if (area) await productFullTable(area);
+}
+
+// جدول المنتجات الكامل: نفس أرقام الكروت العامة لكل منتج
+async function productFullTable(area) {
+  const args = { p_workspace: view.workspace.id, p_from: view.from, p_to: view.to };
+  const [{ data, error }, { data: pd }] = await Promise.all([supabase.rpc('product_perf', args), supabase.rpc('product_pnl', args)]);
   if (error) { area.innerHTML = `<div class="err-box">${esc(error.message)}</div>`; return; }
-  const rows = (data || []).filter((r) => Number(r.orders) || Number(r.ads));
+  const pnl = Object.fromEntries((pd || []).map((x) => [x.product, x]));
+  const all = (data || []).map((r) => ({ ...r }));
+  // منتجات عليها مصاريف بس من غير أوردرات ولا صرف
+  (pd || []).forEach((x) => { if (!all.some((r) => r.product === x.product) && Number(x.direct_exp) + Number(x.shared_exp)) all.push({ product: x.product, orders: 0, ads: 0, net: 0, forecast_net: 0 }); });
+  all.forEach((r) => {
+    const x = pnl[r.product];
+    r.expenses = x ? Number(x.direct_exp) + Number(x.shared_exp) : 0;
+    r.net_exp = Number(r.net || 0) - r.expenses;
+    r.fc_exp = Number(r.forecast_net || 0) - r.expenses;
+  });
+  const rows = all.filter((r) => Number(r.orders) || Number(r.ads) || r.expenses);
   if (!rows.length) { area.innerHTML = `<div class="muted empty">مفيش بيانات في الفترة دي</div>`; return; }
   const sum = (k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
   const div = (a, b) => (b ? a / b : null);
   const t = {};
-  ['orders', 'confirmed', 'open_orders', 'delivered', 'returned', 'profit_delivered', 'forecast_profit_delivered', 'return_loss', 'ads', 'net', 'forecast_net'].forEach((k) => { t[k] = sum(k); });
+  ['orders', 'confirmed', 'open_orders', 'delivered', 'returned', 'profit_delivered', 'forecast_profit_delivered', 'return_loss', 'ads', 'net', 'forecast_net', 'expenses', 'net_exp', 'fc_exp'].forEach((k) => { t[k] = sum(k); });
   // NDR المتوقع للإجمالي: مجموع المتوقّع تسليمه ÷ كل الأوردرات
   t.forecast_ndr = div(rows.reduce((a, r) => a + Number(r.forecast_ndr || 0) * Number(r.orders || 0), 0), t.orders);
   t.cr = div(t.confirmed, t.orders); t.dr = div(t.delivered, t.delivered + t.returned); t.ndr = div(t.delivered, t.orders);
@@ -357,7 +370,7 @@ async function loadScore() {
       <td>${pct(r.cr)}</td><td>${pct(r.dr)}</td><td>${pct(r.ndr)}</td><td>${pct(r.forecast_ndr)}</td>
       <td>${m(r.profit_delivered)}</td><td>${m(r.forecast_profit_delivered)}</td><td>${m(r.return_loss)}</td><td>${m(r.ads)}</td>
       <td>${Number(r.orders) ? m(r.cpp) : '—'}</td><td>${Number(r.orders) ? m(r.max_cpp) : '—'}</td>
-      ${nc(r.net)}${nc(r.forecast_net)}
+      ${nc(r.net)}${nc(r.forecast_net)}<td>${m(r.expenses)}</td>${nc(r.net_exp)}${nc(r.fc_exp)}
     </tr>`;
   area.innerHTML = `
     <table>
@@ -366,6 +379,8 @@ async function loadScore() {
         <th>CR ${tip(TIPS.confirmation_rate)}</th><th>DR ${tip(TIPS.delivery_rate)}</th><th>NDR ${tip(TIPS.net_delivery_rate)}</th><th>NDR متوقّع ${tip(TIPS.forecast_ndr)}</th>
         <th>ربح المتسلّم ${tip(TIPS.profit_delivered)}</th><th>ربح المتسلّم المتوقّع ${tip(TIPS.forecast_profit_delivered)}</th><th>خسارة المرتجع ${tip(TIPS.return_loss)}</th><th>الإعلانات ${tip(TIPS.ad_spend)}</th>
         <th>CPP ${tip('الصرف ÷ الأوردرات: الإعلانات كلّفتك كام على كل أوردر.')}</th><th>Max CPP ${tip(TIPS.max_cpp)}</th><th>صافي الربح ${tip(TIPS.net_profit)}</th><th>صافي متوقّع ${tip(TIPS.forecast_net)}</th>
+        <th>المصاريف ${tip('مصاريف المنتج نفسه (كرياتيف، عينات، توالف) + نصيبه من المصاريف العامة (مرتبات، اشتراكات...) حسب عدد المتسلّم بتاعه.')}</th>
+        <th>صافي بعد المصاريف ${tip(TIPS.net_after_expenses)}</th><th>متوقّع بعد المصاريف ${tip(TIPS.forecast_net_after_expenses)}</th>
       </tr></thead>
       <tbody>${rows.map((r) => line(r)).join('')}${line(t, true)}</tbody>
     </table>
@@ -373,7 +388,7 @@ async function loadScore() {
       <b>صافي الربح</b> = ربح المتسلّم − خسارة المرتجع والملغي (الشحن اللي بيضيع) − الإعلانات.
       <b>المتوقّع</b> = نفس الحساب + المتوقّع من الأوردرات اللي لسه في الطريق أو مستنية تأكيد، بنسبة تسليم وتأكيد كل منتج في آخر 60 يوم.
       <b>CPP</b> = الصرف ÷ الأوردرات. <b>Max CPP</b> = أقصى صرف على الأوردر من غير خسارة (ربح المتسلّم ÷ كل الأوردرات).
-      المصاريف التشغيلية مش هنا، هي في صفحة «الأرباح».</p>`;
+      <b>المصاريف</b> = مصاريف المنتج نفسه + نصيبه من المصاريف العامة حسب عدد المتسلّم.</p>`;
 }
 
 // ---- التنبيهات ----
@@ -508,10 +523,7 @@ async function loadBreakdown() {
   const isProduct = view.dimension === 'product_code';
   const noFilters = !Object.values(view.filters || {}).some((v) => v && v.length);
   let pnl = null;
-  if (isProduct && noFilters) {
-    const { data: pd } = await supabase.rpc('product_pnl', { p_workspace: view.workspace.id, p_from: view.from, p_to: view.to });
-    if (pd) pnl = Object.fromEntries(pd.map((x) => [x.product, x]));
-  }
+  if (isProduct && noFilters) return productFullTable(area);
   const showNet = isProduct && pnl;
   const netCell = (v) => `<td class="${Number(v) < 0 ? 'neg' : 'pos'}"><b>${fmt(v, 'money')}</b></td>`;
   const isStatus = view.dimension === 'status';
