@@ -455,6 +455,16 @@ async function loadBreakdown() {
   if (error) { area.innerHTML = `<div class="err-box">${esc(error.message)}</div>`; return; }
   if (!data.length) { area.innerHTML = `<div class="muted empty">مفيش بيانات في الفترة دي</div>`; return; }
 
+  // المنتج: نجيب كمان الصافي بعد الإعلانات والمصاريف (نفس أرقام صفحة الأرباح)
+  const isProduct = view.dimension === 'product_code';
+  const noFilters = !Object.values(view.filters || {}).some((v) => v && v.length);
+  let pnl = null;
+  if (isProduct && noFilters) {
+    const { data: pd } = await supabase.rpc('product_pnl', { p_workspace: view.workspace.id, p_from: view.from, p_to: view.to });
+    if (pd) pnl = Object.fromEntries(pd.map((x) => [x.product, x]));
+  }
+  const showNet = isProduct && pnl;
+  const netCell = (v) => `<td class="${Number(v) < 0 ? 'neg' : 'pos'}"><b>${fmt(v, 'money')}</b></td>`;
   const isStatus = view.dimension === 'status';
   const isSource = view.dimension === 'source';
   const label = (k) => isStatus ? (STATUS_LABEL[k] || k) : isSource ? (SOURCE_LABEL[k] || k) : k;
@@ -466,6 +476,7 @@ async function loadBreakdown() {
           <th>${{product_code:'المنتج',governorate:'المحافظة',marketer_code:'المسوّق',status:'الحالة',platform:'المنصة'}[view.dimension]}</th>
           <th>أوردرات</th><th>متأكد</th><th>متسلّم</th><th>مرتجع</th>
           <th>ربح المتسلّم</th><th>CR</th><th>DR</th><th>NDR</th><th>صرف</th>
+          ${showNet ? '<th>بعد الإعلانات</th><th>مصاريف</th><th>الصافي</th>' : ''}
         </tr></thead>
         <tbody>
           ${data.map((r) => `
@@ -480,10 +491,14 @@ async function loadBreakdown() {
               <td>${r.delivery_rate == null ? '—' : fmt(r.delivery_rate, 'pct')}</td>
               <td>${Number(r.orders) ? fmt(Number(r.delivered) / Number(r.orders), 'pct') : '—'}</td>
               <td>${fmt(r.ad_spend, 'money')}</td>
+              ${showNet ? (() => { const x = pnl[r.key]; if (!x) return '<td>—</td><td>—</td><td>—</td>';
+                return netCell(Number(x.profit_closed) - Number(x.ads)) + `<td>${fmt(Number(x.direct_exp) + Number(x.shared_exp), 'money')}</td>` + netCell(x.net); })() : ''}
             </tr>`).join('')}
         </tbody>
       </table>
-    </div>`;
+    </div>
+    ${showNet ? `<p class="muted" style="font-size:12px;margin:8px 0 0">«بعد الإعلانات» = ربح الأوردرات اللي اتقفلت (المتسلّم − خسارة المرتجع) − الصرف. «مصاريف» = مصاريف المنتج نفسه + نصيبه من المصاريف العامة حسب عدد المتسلّم. «الصافي» = بعد الإعلانات − المصاريف، ونفس رقم صفحة الأرباح.</p>`
+      : isProduct ? '<p class="muted" style="font-size:12px;margin:8px 0 0">الصافي بعد الإعلانات والمصاريف بيظهر لما تشيل الفلاتر.</p>' : ''}`;
 }
 
 // ---- الفلاتر ----
