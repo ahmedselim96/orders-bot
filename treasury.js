@@ -379,7 +379,7 @@ function wireIssue(root, workspace, prods) {
 }
 
 // جدول الشركاء: رأس المال + نصيب كل شريك من الربح الصافي (بالفترات) − السحوبات
-function partnersTable(pp) {
+export function partnersTable(pp) {
   const sum = (k) => pp.reduce((a, p) => a + Number(p[k] || 0), 0);
   const cls = (v) => (Number(v) < 0 ? 'neg' : 'pos');
   return `<p class="muted" style="margin:0 0 10px">الربح الصافي = ربح الأوردرات المتسلّمة − صرف الإعلانات − مصاريف التشغيل، وربح كل يوم بيتقسم على الشركاء اللي كانوا موجودين فيه حسب نسبة كل واحد.</p>
@@ -396,7 +396,7 @@ function partnersTable(pp) {
       <tr><td class="k">الإجمالي</td><td></td><td><b>${money(sum('capital_in'))}</b></td><td><b>${money(sum('profit_share'))}</b></td>
       <td><b>${money(sum('withdrawals'))}</b></td><td><b>${money(sum('balance'))}</b></td><td><b>${money(sum('expected_balance'))}</b></td></tr>
     </tbody></table></div>
-    <p class="muted" style="margin:10px 0 0;font-size:12px">الرصيد = رأس المال + نصيبه من الربح − سحوباته. "المتوقع" بيضيف نصيبه من ربح الأوردرات اللي في الطريق (متأكدة / تحت التنفيذ).</p>`;
+    <p class="muted" style="margin:10px 0 0;font-size:12px">الرصيد = رأس المال + نصيبه من الربح − سحوباته. "المتوقع" بيضيف نصيبه من المكسب المتوقع للأوردرات اللي لسه مفتوحة (بالفوركاست).</p>`;
 }
 
 // ---------------------------------------------------------------------
