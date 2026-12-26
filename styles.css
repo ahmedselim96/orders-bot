@@ -288,3 +288,9 @@ td.neg { color: var(--danger); }
 .pv-list { margin: 6px 0 0; padding-inline-start: 18px; font-size: 13px; }
 .pv-list li { margin: 2px 0; }
 details summary { cursor: pointer; color: var(--primary); }
+
+.adm-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.adm-head h3 { margin: 0; }
+.adm-st { font-size: 13px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); }
+.adm-active { color: #1e8e5a; } .adm-pending { color: #b7791f; } .adm-suspended { color: var(--danger); }
+.adm-meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin: 12px 0; }

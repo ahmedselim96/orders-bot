@@ -1,4 +1,5 @@
 import { renderSetup } from './setup.js';
+import { renderAdmin } from './admin.js';
 import { supabase, esc, toast, arabicError, localStorageGet, localStorageSet } from './supabaseClient.js';
 import { SUPABASE_URL } from './config.js';
 import { renderDashboard } from './dashboard.js';
@@ -11,7 +12,7 @@ const wsSelect = document.getElementById('workspace-select');
 const logoutBtn = document.getElementById('logout-btn');
 const nav = document.getElementById('nav');
 
-const state = { user: null, workspaces: [], currentWs: null, page: 'dashboard', role: null };
+const state = { user: null, workspaces: [], currentWs: null, page: 'dashboard', role: null, platformAdmin: null, platformAdminFor: null };
 
 // ---------------------------------------------------------------------
 // مصادر الربط
@@ -154,7 +155,7 @@ function renderResetPassword() {
 // العملا
 // ---------------------------------------------------------------------
 async function loadWorkspaces() {
-  const { data, error } = await supabase.from('workspaces').select('id, name, currency, created_at').order('created_at');
+  const { data, error } = await supabase.from('workspaces').select('id, name, currency, created_at, status, paid_until').order('created_at');
   if (error) throw error;
   state.workspaces = data;
   const saved = localStorageGet('currentWs');
@@ -190,7 +191,7 @@ function renderCreateWorkspace(canCancel = false) {
     const { data, error } = await supabase.from('workspaces').insert({ name }).select('id').single();
     btn.disabled = false;
     if (error) return toast(arabicError(error), true);
-    localStorageSet('currentWs', data.id); toast('اتعمل العميل.'); await route();
+    localStorageSet('currentWs', data.id); toast('اتعمل الحساب.'); await route();
   };
 }
 
@@ -412,6 +413,22 @@ async function renderTeam() {
 // ---------------------------------------------------------------------
 // التنقل
 // ---------------------------------------------------------------------
+function workspaceOpen(ws) {
+  if (!ws || ws.status !== 'active') return false;
+  const today = new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
+  return !ws.paid_until || ws.paid_until >= today;
+}
+
+function renderLocked(ws) {
+  const msg = ws.status === 'pending'
+    ? 'حسابك اتعمل، ومستني التفعيل من فريق Sellytiq. هنكلمك قريب، وأول ما يتفعّل هتقدر تربط متجرك وتشوف لوحتك.'
+    : 'الحساب ده موقوف حاليًا. كلّم فريق Sellytiq عشان تجدّد الاشتراك وترجع تشتغل.';
+  app.innerHTML = `<section class="card auth-card"><h1>${ws.status === 'pending' ? '⏳ مستني التفعيل' : '⛔ الحساب موقوف'}</h1>
+    <p class="muted">${msg}</p><p class="muted">اسم الحساب: <b>${esc(ws.name)}</b></p>
+    <button class="btn btn-ghost" id="locked-refresh" type="button">تحديث</button></section>`;
+  document.getElementById('locked-refresh').onclick = () => route();
+}
+
 function renderNav() {
   nav.classList.remove('hidden');
   nav.querySelectorAll('[data-page]').forEach((b) => b.classList.toggle('nav-on', b.dataset.page === state.page));
@@ -422,7 +439,14 @@ async function route() {
   logoutBtn.classList.remove('hidden');
   try { await loadWorkspaces(); }
   catch (err) { app.innerHTML = ''; return toast(arabicError(err), true); }
+  if (state.platformAdminFor !== state.user.id) {
+    const { data: pa } = await supabase.rpc('is_platform_admin');
+    state.platformAdmin = !!pa; state.platformAdminFor = state.user.id;
+  }
+  document.querySelector('[data-page="admin"]')?.classList.toggle('hidden', !state.platformAdmin);
+  if (state.page === 'admin' && state.platformAdmin) { renderNav(); return renderAdmin(app); }
   if (!state.currentWs) return renderCreateWorkspace(false);
+  if (!workspaceOpen(state.currentWs)) { renderNav(); return renderLocked(state.currentWs); }
   const viewer = state.role === 'viewer';
   document.body.classList.toggle('role-viewer', viewer);
   if (viewer && ['integrations', 'team', 'setup'].includes(state.page)) state.page = 'dashboard';
