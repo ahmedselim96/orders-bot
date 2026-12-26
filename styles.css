@@ -339,4 +339,17 @@ body.role-moderator #nav [data-page] { display: none; }
 .wide-table th, .wide-table td { white-space: nowrap; padding: 9px 10px; }
 .wide-table th:first-child, .wide-table td:first-child { position: sticky; right: 0; z-index: 1; background: var(--surface); box-shadow: -6px 0 8px -6px rgba(0,0,0,.35); }
 .breakdown, .card { min-width: 0; }
-#bd-area, #score-area { max-width: 100%; overflow-x: auto; }
+
+/* الجدول المقسّم مجموعات */
+.grp-table .grp-row th { text-align: center; font-size: 12px; color: var(--text); background: var(--bg, transparent); border-bottom: 1px solid var(--border); padding: 6px 8px; }
+.grp-table tr > :nth-child(2), .grp-table tr > :nth-child(7), .grp-table tr > :nth-child(11), .grp-table tr > :nth-child(14), .grp-table tr > :nth-child(17) { border-inline-start: 1px solid var(--border); }
+.grp-table .grp-row > :nth-child(n) { border-inline-start: 1px solid var(--border); }
+.grp-table .grp-row > :first-child { border-inline-start: 0; }
+.grp-table tbody tr:hover td { background: color-mix(in srgb, var(--primary) 7%, var(--surface)); }
+.wide-table th:first-child, .wide-table td:first-child { min-width: 130px; }
+.wide-table td, .wide-table th { text-align: center; }
+.wide-table td:first-child, .wide-table th:first-child { text-align: start; }
+/* شريط السحب يمشي مع الوضع الغامق */
+:root[data-theme="dark"] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; } }
+.table-wrap { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }

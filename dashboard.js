@@ -377,8 +377,8 @@ async function productFullTable(area) {
       ${nc(r.net)}${nc(r.forecast_net)}<td>${m(r.expenses)}</td>${nc(r.net_exp)}${nc(r.fc_exp)}
     </tr>`;
   area.innerHTML = `
-    <div class="table-wrap"><table class="wide-table">
-      <thead><tr>
+    <div class="table-wrap"><table class="wide-table grp-table">
+      <thead><tr class="grp-row"><th></th><th colspan="5">📦 الأوردرات</th><th colspan="4">📈 النسب</th><th colspan="3">💰 الربح</th><th colspan="3">📣 الإعلانات</th><th colspan="5">🧾 الصافي</th></tr><tr>
         <th>المنتج</th><th>أوردرات ${tip(TIPS.orders)}</th><th>متأكد ${tip(TIPS.confirmed)}</th><th>في الطريق ${tip(TIPS.in_progress)}</th><th>متسلّم ${tip(TIPS.delivered)}</th><th>مرتجع</th>
         <th>CR ${tip(TIPS.confirmation_rate)}</th><th>DR ${tip(TIPS.delivery_rate)}</th><th>NDR ${tip(TIPS.net_delivery_rate)}</th><th>NDR متوقّع ${tip(TIPS.forecast_ndr)}</th>
         <th>ربح المتسلّم ${tip(TIPS.profit_delivered)}</th><th>ربح المتسلّم المتوقّع ${tip(TIPS.forecast_profit_delivered)}</th><th>خسارة المرتجع ${tip(TIPS.return_loss)}</th><th>الإعلانات ${tip(TIPS.ad_spend)}</th>
