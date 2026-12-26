@@ -490,6 +490,23 @@ wsSelect.onchange = async () => {
 
 logoutBtn.onclick = () => supabase.auth.signOut();
 
+// فاتح / غامق: بيتحفظ على الجهاز، وأول مرة بيمشي على إعداد الجهاز
+const themeBtn = document.getElementById('theme-btn');
+function currentTheme() {
+  return document.documentElement.dataset.theme
+    || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+}
+function paintThemeBtn() { if (themeBtn) themeBtn.textContent = currentTheme() === 'dark' ? '☀️' : '🌙'; }
+if (themeBtn) {
+  paintThemeBtn();
+  themeBtn.onclick = () => {
+    const next = currentTheme() === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch (e) { /* ignore */ }
+    paintThemeBtn();
+  };
+}
+
 let initialized = false;
 supabase.auth.onAuthStateChange((event, session) => {
   if (event === 'PASSWORD_RECOVERY') {
