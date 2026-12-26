@@ -337,7 +337,7 @@ body.role-moderator #nav [data-page] { display: none; }
 /* جدول عريض: عمود المنتج ثابت والباقي بيتسحب */
 .wide-table { font-size: 13px; }
 .wide-table th, .wide-table td { white-space: nowrap; padding: 9px 10px; }
-.wide-table th:first-child, .wide-table td:first-child { position: sticky; right: 0; z-index: 1; background: var(--surface); box-shadow: -6px 0 8px -6px rgba(0,0,0,.35); }
+.wide-table th:first-child, .wide-table td:first-child { position: sticky; right: 0; z-index: 1; background: var(--surface); box-shadow: inset 0 -1px 0 var(--border), inset 1px 0 0 var(--border), -6px 0 8px -6px rgba(0,0,0,.35); }
 .breakdown, .card { min-width: 0; }
 
 /* الجدول المقسّم مجموعات */
