@@ -115,6 +115,7 @@ input:focus, select:focus { outline: 2px solid var(--primary); outline-offset: 1
 
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .btn {
   font: inherit;
   font-weight: 600;

@@ -502,13 +502,12 @@ wsSelect.onchange = async () => {
   await route();
 };
 
-logoutBtn.onclick = () => {
-  logoutBtn.disabled = true;
-  // بنمسح الدخول من الجهاز الأول (signOut ساعات بيعلّق على الموبايل ومابيرجعش)
+logoutBtn.onclick = (e) => {
+  // الخروج = لينك ?logout=1 بيمسح الدخول قبل ما الصفحة تحمّل (بيشتغل حتى لو الجافاسكريبت وقع)
+  e.preventDefault();
   try { Object.keys(localStorage).filter((k) => k.startsWith('sb-')).forEach((k) => localStorage.removeItem(k)); } catch (_e) { /* */ }
-  try { sessionStorage.clear(); } catch (_e) { /* */ }
-  Promise.race([supabase.auth.signOut({ scope: 'local' }).catch(() => {}), new Promise((r) => setTimeout(r, 800))])
-    .finally(() => { window.location.replace(window.location.pathname); });
+  try { supabase.auth.signOut({ scope: 'local' }).catch(() => {}); } catch (_e) { /* */ }
+  window.location.replace('./?logout=1');
 };
 
 // فاتح / غامق: بيتحفظ على الجهاز، وأول مرة بيمشي على إعداد الجهاز

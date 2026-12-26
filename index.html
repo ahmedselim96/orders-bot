@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
+<script>try{if(/[?&]logout=1/.test(location.search)){Object.keys(localStorage).forEach(function(k){if(k.indexOf("sb-")===0)localStorage.removeItem(k);});sessionStorage.clear();history.replaceState(null,"",location.pathname);}}catch(e){}</script>
 <script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
 <body>
@@ -28,7 +29,7 @@
     <div class="topbar-actions">
       <select id="workspace-select" class="hidden" aria-label="اختار العميل"></select>
       <button id="theme-btn" class="btn btn-ghost btn-sm theme-btn" type="button" title="تغيير لون الشاشة">🌓</button>
-      <button id="logout-btn" class="btn btn-ghost btn-sm hidden" type="button">خروج</button>
+      <a id="logout-btn" class="btn btn-ghost btn-sm hidden" href="./?logout=1" role="button">خروج</a>
     </div>
   </header>
 
@@ -36,6 +37,7 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=2712"></script>
+  <div class="muted" style="text-align:center;font-size:11px;opacity:.6;padding:8px">إصدار 27-12</div>
 </body>
 </html>
