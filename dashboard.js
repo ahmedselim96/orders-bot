@@ -190,7 +190,11 @@ export async function renderDashboard(container, workspace) {
       <div class="card breakdown">
         <div class="bd-head"><h2>📊 أداء المنتجات: الربح والفوركاست والصافي</h2></div>
         <div class="table-wrap" id="score-area"><div class="loading">…</div></div>
-        <p class="note muted" style="font-size:12.5px">CR = المتأكد ÷ كل الأوردرات · DR = المتسلّم ÷ (المتسلّم + المرتجع) · CPO صرف ÷ أوردر · CPP صرف ÷ أوردر متأكد · CPD صرف ÷ متسلّم · الصافي = ربح المتسلّم − خسارة المرتجع − الإعلانات (قبل المصاريف العامة). الأوردرات بتاريخ الطلب والصرف بتاريخه.</p>
+      </div>
+
+      <div class="card breakdown">
+        <div class="bd-head"><h2>🏭 فلوس نقطة وشركة الشحن</h2></div>
+        <div id="fees-area"><div class="loading">…</div></div>
       </div>
 
       <div class="card breakdown">
@@ -213,7 +217,7 @@ export async function renderDashboard(container, workspace) {
 
   wireControls(container);
   customerSearchCard(document.getElementById('cust-search'), view.workspace);
-  await Promise.all([loadAlerts(), loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadStock(), loadReconciliation(), loadOptions()]);
+  await Promise.all([loadAlerts(), loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadStock(), loadReconciliation(), loadOptions(), loadFees()]);
 }
 
 // ---- تسوية EasyOrders (أوردرات ماوصلتش نقطة) ----
@@ -560,6 +564,40 @@ async function loadBreakdown() {
     </div>
     ${showNet ? `<p class="muted" style="font-size:12px;margin:8px 0 0">«بعد الإعلانات» = ربح الأوردرات اللي اتقفلت (المتسلّم − خسارة المرتجع) − الصرف. «مصاريف» = مصاريف المنتج نفسه + نصيبه من المصاريف العامة حسب عدد المتسلّم. «الصافي» = بعد الإعلانات − المصاريف، ونفس رقم صفحة الأرباح.</p>`
       : isProduct ? '<p class="muted" style="font-size:12px;margin:8px 0 0">الصافي بعد الإعلانات والمصاريف بيظهر لما تشيل الفلاتر.</p>' : ''}`;
+}
+
+// ---- فلوس نقطة وشركة الشحن ----
+async function loadFees() {
+  const area = document.getElementById('fees-area');
+  if (!area) return;
+  const { data, error } = await supabase.rpc('provider_fees', { p_workspace: view.workspace.id, p_from: view.from, p_to: view.to });
+  if (error) { area.innerHTML = `<div class="err-box">${esc(error.message)}</div>`; return; }
+  const rows = data || [];
+  if (!rows.length) { area.innerHTML = '<div class="muted empty">مفيش خصومات من نقطة في الفترة دي</div>'; return; }
+  const keys = ['orders', 'fulfillment', 'packing', 'noqta_total', 'ship_delivered', 'ship_returns', 'ship_extra', 'ship_total', 'grand_total'];
+  const t = Object.fromEntries(keys.map((k) => [k, rows.reduce((a, r) => a + Number(r[k] || 0), 0)]));
+  const m = (v) => fmt(v, 'money');
+  const card = (label, v, tp) => `<div class="kpi"><div class="kpi-label">${label} ${tip(tp)}</div><div class="kpi-value">${m(v)}</div></div>`;
+  const line = (r, total) => `<tr${total ? ' style="font-weight:700;border-top:2px solid var(--border, #ddd)"' : ''}>
+    <td class="k">${esc(total ? 'الإجمالي' : r.product)}</td><td>${fmt(r.orders)}</td>
+    <td>${m(r.fulfillment)}</td><td>${m(r.packing)}</td><td><b>${m(r.noqta_total)}</b></td>
+    <td>${m(r.ship_delivered)}</td><td>${m(r.ship_returns)}</td><td>${m(r.ship_extra)}</td><td><b>${m(r.ship_total)}</b></td>
+    <td><b>${m(r.grand_total)}</b></td></tr>`;
+  area.innerHTML = `
+    <div class="kpi-grid">
+      ${card('نقطة خدت', t.noqta_total, 'رسوم نقطة نفسها: 19 ج على كل أوردر بيخرج للشحن (تجهيز وتخزين) + 5 ج تغليف.')}
+      ${card('شركة الشحن خدت', t.ship_total, 'شحن الأوردرات اللي اتسلّمت + شحن المرتجع + رسوم إضافية (فتح ومعاينة الشحنة، فروق مناطق زي الساحل).')}
+      ${card('منهم شحن مرتجع', t.ship_returns, 'شحن الأوردرات اللي العميل رفضها، قبل أو بعد ما توصل له.')}
+      ${card('الإجمالي', t.grand_total, 'كل اللي اتخصم من محفظتك في نقطة كمصاريف في الفترة دي.')}
+    </div>
+    <div class="table-wrap"><table class="wide-table">
+      <thead><tr><th>المنتج</th><th>أوردرات</th>
+        <th>تجهيز نقطة (19) ${tip('19 ج على كل أوردر بيخرج من مخزن نقطة.')}</th><th>تغليف (5) ${tip('5 ج تغليف على كل أوردر.')}</th><th>إجمالي نقطة</th>
+        <th>شحن المتسلّم</th><th>شحن المرتجع</th><th>رسوم شحن إضافية ${tip('فتح ومعاينة الشحنة، وفروق الشحن لمناطق زي الساحل ومطروح.')}</th><th>إجمالي الشحن</th>
+        <th>الإجمالي</th></tr></thead>
+      <tbody>${rows.map((r) => line(r)).join('')}${line(t, true)}</tbody>
+    </table></div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">الأرقام دي من محفظة نقطة، بتاريخ الخصم مش بتاريخ الأوردر. ومتاحة من 23/11 (من وقت ما اتربطت المحفظة). الفلوس دي داخلة أصلًا في حساب ربح كل أوردر، يعني مش بتتخصم تاني من الصافي.</p>`;
 }
 
 // ---- شرح الأرقام (ⓘ) ----
