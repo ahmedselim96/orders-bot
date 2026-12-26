@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 <script>try{if(/[?&]logout=1/.test(location.search)){Object.keys(localStorage).forEach(function(k){if(k.indexOf("sb-")===0)localStorage.removeItem(k);});sessionStorage.clear();history.replaceState(null,"",location.pathname);}}catch(e){}</script>
-<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+<script>try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t||"dark";}catch(e){document.documentElement.dataset.theme="dark";}</script>
 </head>
 <body>
   <header class="topbar">

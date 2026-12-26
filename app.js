@@ -510,7 +510,7 @@ logoutBtn.onclick = (e) => {
   window.location.replace('./?logout=1');
 };
 
-// فاتح / غامق: بيتحفظ على الجهاز، وأول مرة بيمشي على إعداد الجهاز
+// فاتح / غامق: بيتحفظ على الجهاز، وأول مرة غامق
 const themeBtn = document.getElementById('theme-btn');
 function currentTheme() {
   return document.documentElement.dataset.theme

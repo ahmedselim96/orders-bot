@@ -325,7 +325,7 @@ details summary { cursor: pointer; color: var(--primary); }
 .adm-active { color: #1e8e5a; } .adm-pending { color: #b7791f; } .adm-suspended { color: var(--danger); }
 .adm-meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin: 12px 0; }
 
-.mod-commission { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; padding: 18px 20px; border-radius: var(--radius); color: #fff; background: linear-gradient(90deg, #12907f, #2b3a8c); }
+.mod-commission { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; padding: 18px 20px; border-radius: var(--radius); color: #fff; background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 85%, #000), color-mix(in srgb, var(--primary) 55%, #0b1220)); }
 .mod-amount { font-size: 28px; font-weight: 800; }
 body.role-moderator #nav [data-page] { display: none; }
 

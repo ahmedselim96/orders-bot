@@ -55,9 +55,9 @@ export async function renderModerator(container, ws) {
     <section class="card">
       <div class="bd-head"><h2>🏆 شغلي وعمولتي</h2>
         <div class="row" style="gap:6px">
-          <button class="btn btn-sm mp" data-p="this" type="button">الشهر ده</button>
-          <button class="btn btn-sm mp" data-p="last" type="button">الشهر اللي فات</button>
-          <button class="btn btn-sm mp" data-p="all" type="button">الكل</button>
+          <button class="chip mp" data-p="this" type="button">الشهر ده</button>
+          <button class="chip mp" data-p="last" type="button">الشهر اللي فات</button>
+          <button class="chip mp" data-p="all" type="button">الكل</button>
         </div></div>
       <div id="mod-sum"><div class="loading">جاري التحميل…</div></div>
     </section>
@@ -82,13 +82,13 @@ export async function renderModerator(container, ws) {
       <h2>🛟 خدمة ما بعد البيع (آخر 90 يوم)</h2>
       <div class="row" style="gap:6px;margin-bottom:8px">
         <input id="as-filter" style="flex:1" placeholder="فلترة بالاسم أو الموبايل أو الأوردر…" />
-        <button class="btn btn-sm af" data-k="" type="button">الكل</button><button class="btn btn-sm af" data-k="exchange" type="button">🔁 استبدال</button><button class="btn btn-sm af" data-k="return" type="button">↩️ مرتجع</button>
+        <button class="chip af" data-k="" type="button">الكل</button><button class="chip af" data-k="exchange" type="button">🔁 استبدال</button><button class="chip af" data-k="return" type="button">↩️ مرتجع</button>
       </div>
       <div id="as-area"><div class="loading">جاري التحميل…</div></div>
     </section>`;
 
   const loadSum = async () => {
-    container.querySelectorAll('.mp').forEach((b) => b.classList.toggle('btn-primary', b.dataset.p === period));
+    container.querySelectorAll('.mp').forEach((b) => b.classList.toggle('chip-on', b.dataset.p === period));
     const [f, t] = range(period);
     const { data: d, error } = await supabase.rpc('moderator_overview', { p_workspace: ws.id, p_from: f, p_to: t });
     const area = container.querySelector('#mod-sum');
@@ -139,7 +139,7 @@ export async function renderModerator(container, ws) {
   let asRows = []; let asKind = '';
   const paintAs = () => {
     const q = container.querySelector('#as-filter').value.trim();
-    container.querySelectorAll('.af').forEach((b) => b.classList.toggle('btn-primary', b.dataset.k === asKind));
+    container.querySelectorAll('.af').forEach((b) => b.classList.toggle('chip-on', b.dataset.k === asKind));
     const rows = asRows.filter((r) => (!asKind || r.kind === asKind) && (!q || [r.customer, r.phone, r.order_code, r.parent_code].some((v) => String(v || '').includes(q))));
     const ex = asRows.filter((r) => r.kind === 'exchange').length;
     container.querySelector('#as-area').innerHTML = `<p class="muted" style="margin:0 0 8px">${asRows.length} طلب · 🔁 ${ex} استبدال · ↩️ ${asRows.length - ex} مرتجع</p>
