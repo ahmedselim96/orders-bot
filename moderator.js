@@ -206,7 +206,7 @@ export async function renderModeratorAdmin(container, ws, canEdit) {
       if (txt.includes('\uFFFD')) txt = new TextDecoder('windows-1256').decode(buf);
       wb = XLSX.read(txt, { type: 'string' });
     } else wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: false });
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: true });
     if (!rows.length) return toast('الملف فاضي', true);
     const keys = Object.keys(rows[0]);
     const find = (re) => keys.find((k) => re.test(String(k).trim()));
@@ -215,9 +215,9 @@ export async function renderModeratorAdmin(container, ws, canEdit) {
     const kPhone = findNot(/موبايل|تليفون|هاتف|رقم العميل|phone|mobile/i, /^$/);
     const kDate = find(/تاريخ|date/i);
     if (!kRef && !kPhone) return toast('مش لاقي عمود رقم الأوردر أو الموبايل في الملف', true);
-    const toIso = (v) => { if (!v) return ''; if (v instanceof Date) return v.toISOString().slice(0, 10); const s = String(v).trim();
+    const toIso = (v) => { if (!v) return ''; if (v instanceof Date) return new Date(v.getTime() - v.getTimezoneOffset() * 60000).toISOString().slice(0, 10); const s = String(v).trim();
       let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
-      m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/); if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; } return ''; };
+      m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/); if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; if (Number(m[2]) > 12) return ''; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; } return ''; };
     const payload = rows.map((r) => ({ ref: kRef ? String(r[kRef]).trim() : '', phone: kPhone ? String(r[kPhone]).trim() : '', date: kDate ? toIso(r[kDate]) : '' }))
       .filter((r) => r.ref || r.phone);
     go.disabled = true;
