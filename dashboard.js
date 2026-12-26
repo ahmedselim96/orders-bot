@@ -1,4 +1,5 @@
 import { supabase, esc, toast } from './supabaseClient.js';
+import { customerSearchCard } from './moderator.js';
 
 // ---------------------------------------------------------------------
 // فترات جاهزة
@@ -112,6 +113,7 @@ export async function renderDashboard(container, workspace) {
   container.innerHTML = `
     <section class="dash">
       <div id="alerts-area"></div>
+      <div id="cust-search"></div>
       <div class="filterbar card">
         <div class="presets" id="presets">
           ${PRESETS.map(([k, label]) =>
@@ -168,6 +170,7 @@ export async function renderDashboard(container, workspace) {
     </section>`;
 
   wireControls(container);
+  customerSearchCard(document.getElementById('cust-search'), view.workspace);
   await Promise.all([loadAlerts(), loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadStock(), loadReconciliation(), loadOptions()]);
 }
 

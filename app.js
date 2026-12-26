@@ -502,7 +502,16 @@ wsSelect.onchange = async () => {
   await route();
 };
 
-logoutBtn.onclick = () => supabase.auth.signOut();
+logoutBtn.onclick = async () => {
+  logoutBtn.disabled = true;
+  // local: بيمسح الجلسة من الجهاز حتى لو السيرفر ما ردّش
+  try { await supabase.auth.signOut({ scope: 'local' }); } catch (_e) { /* نكمّل */ }
+  try { Object.keys(localStorage).filter((k) => k.startsWith('sb-')).forEach((k) => localStorage.removeItem(k)); } catch (_e) { /* */ }
+  state.user = null; state.currentWs = null; state.page = 'dashboard';
+  document.body.classList.remove('role-moderator', 'role-viewer');
+  logoutBtn.disabled = false;
+  renderAuth();
+};
 
 // فاتح / غامق: بيتحفظ على الجهاز، وأول مرة بيمشي على إعداد الجهاز
 const themeBtn = document.getElementById('theme-btn');

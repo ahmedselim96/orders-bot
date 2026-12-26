@@ -22,6 +22,20 @@ function range(kind) {
 }
 function prevMonth() { const t = cairoToday(); const d = new Date(Date.UTC(Number(t.slice(0, 4)), Number(t.slice(5, 7)) - 2, 1)); return d.toISOString().slice(0, 7); }
 
+// خانة بحث عن عميل — بتظهر للمدير والمسوق في اللوحة
+export function customerSearchCard(host, ws) {
+  host.innerHTML = `<section class="card"><h2 style="margin-top:0">🔎 بحث عن عميل / طلب</h2>
+    <p class="muted" style="margin-top:0">بالموبايل أو رقم الأوردر أو كود الشحنة اللي على البوليصة (زي NUQKA76XZ) أو رقم التتبع أو الاسم: يبان طلب مننا ولا لأ، واستلم ولا رجّع، واتعمله استبدال ولا لأ.</p>
+    <form class="view-ok cs-form" style="display:flex;gap:8px"><input class="view-ok" name="q" required minlength="3" placeholder="اكتب الرقم أو الاسم…" style="flex:1" />
+    <button class="btn btn-primary view-ok" type="submit">بحث</button></form><div class="cs-res" style="margin-top:12px"></div></section>`;
+  host.querySelector('.cs-form').onsubmit = async (e) => {
+    e.preventDefault(); const res = host.querySelector('.cs-res');
+    res.innerHTML = '<div class="loading">بندوّر…</div>';
+    const { data, error } = await supabase.rpc('moderator_lookup', { p_workspace: ws.id, p_q: e.target.q.value });
+    res.innerHTML = error ? `<div class="err-box">${esc(arabicError(error))}</div>` : lookupTable(data || []);
+  };
+}
+
 function lookupTable(rows) {
   if (!rows.length) return '<div class="muted empty">❌ مفيش أي أوردر بالبيانات دي عندنا — العميل ده غالبًا ما طلبش من عندنا</div>';
   return `<div class="muted" style="margin:0 0 8px">✅ لقينا ${rows.length} أوردر</div><div class="table-wrap"><table>

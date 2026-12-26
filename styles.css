@@ -296,7 +296,7 @@ td.neg { color: var(--danger); }
 
 /* المسوق (مشاهدة بس): مفيش أي أداة تعديل */
 .role-viewer [data-admin],
-.role-viewer #app form,
+.role-viewer #app form:not(.view-ok),
 .role-viewer #app .alert-actions,
 .role-viewer #app .btn:not(.view-ok),
 .role-viewer #app .link.del-entry,
