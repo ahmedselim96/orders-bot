@@ -7,6 +7,7 @@ function money(v) {
 
 const LEDGER_TYPES = [
   ['capital', 'زيادة رأس مال', 'in'],
+  ['noqta_in', 'وارد نقطة (تحويل من نقطة)', 'in'],
   ['shopzy_in', 'وارد شوبزي', 'in'],
   ['ad_refund', 'فلوس رجعت من أكونت إعلانات', 'in'],
   ['other_in', 'وارد آخر', 'in'],
@@ -655,7 +656,7 @@ function wireLedgerForm(root, workspace) {
     const row = {
       workspace_id: workspace.id,
       entry_date: v.entry_date,
-      type: v.type === 'ad_refund' ? 'ad_topup' : v.type,
+      type: v.type === 'ad_refund' ? 'ad_topup' : (v.type === 'noqta_in' ? 'other_in' : v.type),
       amount: v.type === 'ad_refund' ? -amount : amount,
       account_key: (v.type === 'ad_topup' || v.type === 'ad_refund') && v.account_key ? v.account_key : null,
       fee: Number(v.fee) || 0,
@@ -664,7 +665,7 @@ function wireLedgerForm(root, workspace) {
       partner_id: (v.type === 'partner_withdrawal' || v.type === 'capital') && v.partner_id ? v.partner_id : null,
       note: v.note || null,
       received: !(v.type === 'purchase' && v.not_received),
-      product_code: productCode,
+      product_code: v.type === 'noqta_in' ? 'وارد نقطة' : productCode,
       qty: v.type === 'purchase' ? Number(v.qty) : null,
     };
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
