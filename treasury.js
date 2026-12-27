@@ -200,9 +200,10 @@ export function whereCard(d) {
       ${row('📦 بضاعة في المخزن', d.stock, `بالتكلفة: مشتريات ${money(d.purchases)} − تكلفة المتسلّم ${money(d.cogs_delivered)}${Number(d.writeoffs) ? ` − تالف ${money(d.writeoffs)}` : ''}`)}
       ${Number(d.claims) ? row('🧾 مستحقات عند المزوّدين', d.claims, 'مرتجع في الطريق + متسلّم مش محصّل + ناقص (من الجرد)') : ''}
       ${row('🚚 لسه عند نقطة', d.noqta, 'تقديري: صافي المتسلّم والمرتجع − اللي اتحوّل')}
+      ${Number(d.shopzy) ? row('🏬 تسوية شوبزي', d.shopzy, Number(d.shopzy) < 0 ? 'شوبزي حوّلت أكتر من حساب أوردراتها عندنا بالمبلغ ده (فرق شحن أو رسوم في كشوفهم)' : 'لسه عند شوبزي: صافي أوردراتهم − اللي حوّلوه') : ''}
       ${row('📣 رصيد في أكونتات الإعلانات', d.ads_balance, 'اللي اتشحن − اللي اتصرف فعلًا')}
       ${row('⚖️ فروقات وتسويات', d.other, 'تسويات شوبزي المقفولة، شحن أوردرات في الطريق، تقريب')}
-      ${row('= المجموع', Number(d.cash)+Number(d.goods_in_transit||0)+Number(d.stock)+Number(d.claims||0)+Number(d.noqta)+Number(d.ads_balance)+Number(d.other), Math.abs(Number(d.other)) <= 1000 ? '✓ مطابق للمفروض يكون معاكم' : '⚠️ الفرق كبير، راجع الخزنة', true)}
+      ${row('= المجموع', Number(d.cash)+Number(d.goods_in_transit||0)+Number(d.stock)+Number(d.claims||0)+Number(d.noqta)+Number(d.shopzy||0)+Number(d.ads_balance)+Number(d.other), Math.abs(Number(d.other)) <= 1000 ? '✓ مطابق للمفروض يكون معاكم' : '⚠️ الفرق كبير، راجع الخزنة', true)}
     </tbody></table></div>
   </div>`;
 }
