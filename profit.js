@@ -1,5 +1,5 @@
 import { supabase, esc, toast, arabicError } from './supabaseClient.js';
-import { partnersTable, whereCard } from './treasury.js';
+import { partnersTable, whereCard, adsCard } from './treasury.js';
 import { tip } from './dashboard.js';
 
 // الأرباح شهر بشهر + الفوركاست + ربح كل منتج + الشركاء
@@ -19,10 +19,11 @@ function monthBounds(m) {
 
 export async function renderProfit(container, workspace) {
   container.innerHTML = '<div class="loading">جاري التحميل…</div>';
-  const [mRes, pRes, wRes] = await Promise.all([
+  const [mRes, pRes, wRes, aRes] = await Promise.all([
     supabase.rpc('monthly_pnl', { p_workspace: workspace.id }),
     supabase.rpc('partner_profit_shares', { p_workspace: workspace.id }),
     supabase.rpc('profit_whereabouts', { p_workspace: workspace.id }),
+    supabase.rpc('ad_balances', { p_workspace: workspace.id }),
   ]);
   if (mRes.error) { container.innerHTML = ''; return toast(arabicError(mRes.error), true); }
   const months = (mRes.data || []).filter((r) => Number(r.orders) || Number(r.ads) || Number(r.expenses));
@@ -90,6 +91,7 @@ export async function renderProfit(container, workspace) {
 
     ${partners.length ? salaryCard(months, partners) : ''}
     ${w ? whereCard(w) : ''}
+    ${adsCard(aRes.data)}
     <section class="card breakdown" id="growth-card"><div class="loading">جاري التحميل…</div></section>`;
 
   renderGrowth(container.querySelector('#growth-card'), workspace);

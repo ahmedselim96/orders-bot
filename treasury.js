@@ -33,12 +33,13 @@ let partnersCache = [];
 export async function renderTreasury(container, workspace) {
   container.innerHTML = `<section class="dash"><div class="loading">جاري تحميل الخزنة…</div></section>`;
 
-  const [bal, wallet, partners, profits, where] = await Promise.all([
+  const [bal, wallet, partners, profits, where, adb] = await Promise.all([
     supabase.rpc('treasury_balances', { p_workspace: workspace.id }),
     supabase.rpc('wallet_summary', { p_workspace: workspace.id }),
     supabase.rpc('partner_shares', { p_workspace: workspace.id }),
     supabase.rpc('partner_profit_shares', { p_workspace: workspace.id }),
     supabase.rpc('profit_whereabouts', { p_workspace: workspace.id }),
+    supabase.rpc('ad_balances', { p_workspace: workspace.id }),
   ]);
 
   if (bal.error) {
@@ -96,6 +97,7 @@ export async function renderTreasury(container, workspace) {
       </div>
 
       ${where.data ? whereCard(where.data) : ''}
+      ${adsCard(adb.data)}
 
       ${(transit || []).length ? transitCard(transit) : ''}
 
@@ -201,9 +203,33 @@ export function whereCard(d) {
       ${Number(d.claims) ? row('🧾 مستحقات عند المزوّدين', d.claims, 'مرتجع في الطريق + متسلّم مش محصّل + ناقص (من الجرد)') : ''}
       ${row('🚚 لسه عند نقطة', d.noqta, 'تقديري: صافي المتسلّم والمرتجع − اللي اتحوّل')}
       ${Number(d.shopzy) ? row('🏬 تسوية شوبزي', d.shopzy, Number(d.shopzy) < 0 ? 'شوبزي حوّلت أكتر من حساب أوردراتها عندنا بالمبلغ ده (فرق شحن أو رسوم في كشوفهم)' : 'لسه عند شوبزي: صافي أوردراتهم − اللي حوّلوه') : ''}
-      ${row('📣 رصيد في أكونتات الإعلانات', d.ads_balance, 'اللي اتشحن − اللي اتصرف فعلًا')}
+      ${row('📣 رصيد في أكونتات الإعلانات', d.ads_balance, 'من ميتا مباشرة، وتيك توك = اللي اتشحن − اللي اتصرف')}
       ${row('⚖️ فروقات وتسويات', d.other, 'تسويات شوبزي المقفولة، شحن أوردرات في الطريق، تقريب')}
       ${row('= المجموع', Number(d.cash)+Number(d.goods_in_transit||0)+Number(d.stock)+Number(d.claims||0)+Number(d.noqta)+Number(d.shopzy||0)+Number(d.ads_balance)+Number(d.other), Math.abs(Number(d.other)) <= 1000 ? '✓ مطابق للمفروض يكون معاكم' : '⚠️ الفرق كبير، راجع الخزنة', true)}
+    </tbody></table></div>
+  </div>`;
+}
+
+// رصيد كل أكونت إعلانات لوحده
+export function adsCard(rows) {
+  if (!rows || !rows.length) return '';
+  const ago = (ts) => { if (!ts) return ''; const m = Math.round((Date.now() - new Date(ts)) / 60000); return m < 60 ? `من ${m} دقيقة` : `من ${Math.round(m / 60)} ساعة`; };
+  const list = rows.map((r) => {
+    const calc = Number(r.topups) - Number(r.spend);
+    const live = r.live_balance != null ? Number(r.live_balance) : null;
+    return { ...r, calc, bal: live ?? calc, live };
+  });
+  const total = list.reduce((a, r) => a + r.bal, 0);
+  const icon = (p) => (p === 'tiktok' ? '🎵' : '📘');
+  return `<div class="card breakdown">
+    <div class="bd-head"><h2>💳 رصيد أكونتات الإعلانات</h2></div>
+    <div class="kpi-grid">${list.map((r) => `<div class="kpi"><div class="kpi-label">${icon(r.platform)} ${esc(r.account)}</div>
+      <div class="kpi-value ${r.bal < 0 ? 'neg' : ''}">${money(r.bal)}</div>
+      <div class="muted" style="font-size:12px;margin-top:4px">${r.live != null ? `من ميتا مباشرة · ${ago(r.live_at)}` : 'محسوب: اللي اتشحن − اللي اتصرف'}</div></div>`).join('')}
+      <div class="kpi"><div class="kpi-label">الإجمالي</div><div class="kpi-value">${money(total)}</div></div>
+    </div>
+    <div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>الأكونت</th><th>اتشحن (من الخزنة)</th><th>اتصرف</th><th>الفرق</th><th>الرصيد الفعلي</th></tr></thead><tbody>
+      ${list.map((r) => `<tr><td class="k">${icon(r.platform)} ${esc(r.account)}</td><td>${money(r.topups)}</td><td>${money(r.spend)}</td><td>${money(r.calc)}</td><td>${r.live != null ? `<b>${money(r.live)}</b>${Math.abs(r.live - r.calc) > 50 ? `<div class="muted" style="font-size:11px">فرق ${money(r.live - r.calc)} عن الخزنة: غالبًا شحنة مش متسجّلة أو كريدت من ميتا</div>` : ''}` : '<span class="muted">—</span>'}</td></tr>`).join('')}
     </tbody></table></div>
   </div>`;
 }
