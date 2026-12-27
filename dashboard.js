@@ -169,6 +169,11 @@ export async function renderDashboard(container, workspace) {
     <section class="dash">
       <div id="alerts-area"></div>
       <div id="cust-search"></div>
+      <div class="sync-bar">
+        <button class="btn btn-ghost btn-sm view-ok" id="sync-orders" type="button">🔄 اسحب الأوردرات دلوقتي</button>
+        <button class="btn btn-ghost btn-sm view-ok" id="sync-ads" type="button">🔄 اسحب صرف الإعلانات دلوقتي</button>
+        <span class="muted" id="sync-info" style="font-size:12px"></span>
+      </div>
       <div class="filterbar card">
         <div class="presets" id="presets">
           ${PRESETS.map(([k, label]) =>
@@ -229,6 +234,7 @@ export async function renderDashboard(container, workspace) {
     </section>`;
 
   wireControls(container);
+  wireSync();
   customerSearchCard(document.getElementById('cust-search'), view.workspace);
   await Promise.all([loadAlerts(), loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadStock(), loadReconciliation(), loadOptions(), loadFees()]);
 }
@@ -492,6 +498,40 @@ function wireControls(root) {
   };
 
   renderFilters(root);
+}
+
+// ---- سحب يدوي ----
+const ago = (t) => { if (!t) return '—'; const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 1 ? 'دلوقتي' : m < 60 ? `من ${m} دقيقة` : `من ${Math.floor(m / 60)} ساعة`; };
+async function paintSyncInfo() {
+  const el = document.getElementById('sync-info'); if (!el) return;
+  const { data } = await supabase.rpc('last_syncs', { p_workspace: view.workspace.id });
+  el.textContent = data ? `آخر سحب: الأوردرات ${ago(data.orders)} · الصرف ${ago(data.ads)} (تلقائي كل 15 دقيقة)` : '';
+}
+function wireSync() {
+  const ob = document.getElementById('sync-orders'), ab = document.getElementById('sync-ads');
+  if (!ob || !ab) return;
+  paintSyncInfo();
+  ob.onclick = async () => {
+    ob.disabled = true; const t0 = ob.textContent; ob.textContent = '⏳ بيسحب…';
+    const before = (await supabase.rpc('last_syncs', { p_workspace: view.workspace.id })).data?.orders;
+    const { data, error } = await supabase.rpc('sync_orders_now', { p_workspace: view.workspace.id });
+    if (error) { toast(error.message, true); ob.disabled = false; ob.textContent = t0; return; }
+    if (data?.started === 0) { toast('مفيش ربط نقطة على الحساب ده.', true); ob.disabled = false; ob.textContent = t0; return; }
+    // نستنى لحد ما السحب يخلص (بحد أقصى دقيقتين)
+    for (let i = 0; i < 24; i++) {
+      await new Promise((r) => setTimeout(r, 5000));
+      const now = (await supabase.rpc('last_syncs', { p_workspace: view.workspace.id })).data?.orders;
+      if (now && now !== before) break;
+    }
+    await refreshData(); await paintSyncInfo();
+    toast('خلص سحب الأوردرات.'); ob.disabled = false; ob.textContent = t0;
+  };
+  ab.onclick = async () => {
+    ab.disabled = true; const t0 = ab.textContent; ab.textContent = '⏳ بيسحب…';
+    try { const { error } = await supabase.functions.invoke('sync-meta', { body: { workspace_id: view.workspace.id } }); if (error) throw error; await refreshData(); await paintSyncInfo(); toast('خلص سحب صرف الإعلانات.'); }
+    catch (e) { toast('السحب فشل، جرّب تاني.', true); }
+    ab.disabled = false; ab.textContent = t0;
+  };
 }
 
 async function refreshData() {

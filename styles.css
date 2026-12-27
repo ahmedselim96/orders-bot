@@ -362,3 +362,4 @@ body.role-moderator #nav [data-page] { display: none; }
 .kpi.kpi-good { background: color-mix(in srgb, var(--primary) 9%, var(--surface)); }
 .kpi.kpi-bad { background: color-mix(in srgb, #ef4444 7%, var(--surface)); }
 .kpi-grid .kpi { border-radius: 16px; }
+.sync-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 10px; }
