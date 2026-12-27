@@ -36,13 +36,14 @@ let partnersCache = [];
 export async function renderTreasury(container, workspace) {
   container.innerHTML = `<section class="dash"><div class="loading">جاري تحميل الخزنة…</div></section>`;
 
-  const [bal, wallet, partners, profits, where, adb] = await Promise.all([
+  const [bal, wallet, partners, profits, where, adb, npl] = await Promise.all([
     supabase.rpc('treasury_balances', { p_workspace: workspace.id }),
     supabase.rpc('wallet_summary', { p_workspace: workspace.id }),
     supabase.rpc('partner_shares', { p_workspace: workspace.id }),
     supabase.rpc('partner_profit_shares', { p_workspace: workspace.id }),
     supabase.rpc('profit_whereabouts', { p_workspace: workspace.id }),
     supabase.rpc('ad_balances', { p_workspace: workspace.id }),
+    supabase.rpc('noqta_pipeline', { p_workspace: workspace.id }),
   ]);
 
   if (bal.error) {
@@ -104,6 +105,7 @@ export async function renderTreasury(container, workspace) {
         </div>
       </div>
 
+      ${noqtaCard(npl.data)}
       ${where.data ? whereCard(where.data) : ''}
       ${adsCard(adb.data)}
 
@@ -218,6 +220,29 @@ export function whereCard(d) {
       ${row('⚖️ فروقات وتسويات', d.other, 'تسويات شوبزي المقفولة، شحن أوردرات في الطريق، تقريب')}
       ${row('= المجموع', Number(d.cash)+Number(d.goods_in_transit||0)+Number(d.stock)+Number(d.claims||0)+Number(d.noqta)+Number(d.shopzy||0)+Number(d.ads_balance)+Number(d.other), Math.abs(Number(d.other)) <= 1000 ? '✓ مطابق للمفروض يكون معاكم' : '⚠️ الفرق كبير، راجع الخزنة', true)}
     </tbody></table></div>
+  </div>`;
+}
+
+// فلوس نقطة: إيه اللي جاي ولسه فين
+export function noqtaCard(d) {
+  if (!d) return '';
+  const DAYS = ['الحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+  const nx = d.next_payout ? new Date(d.next_payout + 'T12:00:00') : null;
+  const nxTxt = nx ? `${DAYS[nx.getDay()]} ${String(nx.getDate()).padStart(2, '0')}/${String(nx.getMonth() + 1).padStart(2, '0')} بالليل` : '—';
+  const ready = Math.max(0, Number(d.available) - Number(d.pending_costs));
+  const lp = d.last_payout;
+  const box = (label, v, sub, cls = '') => `<div class="kpi ${cls}"><div class="kpi-label">${label}</div><div class="kpi-value">${money(v)}</div>${sub ? `<div class="muted" style="font-size:12px;margin-top:4px">${sub}</div>` : ''}</div>`;
+  return `<div class="card breakdown">
+    <div class="bd-head"><h2>🚚 فلوسك عند نقطة — إيه اللي جاي</h2></div>
+    <p class="muted" style="margin:0 0 10px">نقطة بتحوّل الحد والتلات والخميس بالليل، وبتحوّل بس فلوس الأوردرات اللي شركة الشحن سلّمتها لها فعلًا، ناقص مصاريفها.</p>
+    <div class="kpi-grid">
+      ${box('📦 في الشحن', d.in_shipping, `${d.in_shipping_cnt} أوردر — لو اتسلّموا`)}
+      ${box('🕓 اتسلّمت ومستنية شركة الشحن', d.unsupplied, `${d.unsupplied_cnt} أوردر — هتنزل في التحويلات الجاية`)}
+      ${box('✅ جاهز للتحويل الجاي', ready, `بيزيد كل ما شركة الشحن تسلّم نقطة · التحويل الجاي: ${nxTxt}${Number(d.pending_costs) ? ` · بعد خصم مصاريف ${money(d.pending_costs)}` : ''}`, 'kpi-good')}
+      ${Number(d.pending_withdrawal) ? box('⏳ تحويل قيد التنفيذ', d.pending_withdrawal, 'نقطة طلبته ولسه ما وصلش البنك') : ''}
+    </div>
+    ${lp ? `<p class="muted" style="margin:10px 0 0;font-size:13px">آخر تحويل: <b>${money(lp.amount)}</b> يوم ${esc(String(lp.at).slice(0, 10))} — ${lp.recorded ? '✓ متسجّل في الخزنة' : '<b style="color:var(--err-text)">لسه مش متسجّل في الخزنة</b> (سجّله «وارد نقطة»)'}</p>` : ''}
+    ${Number(d.stuck_cnt) ? `<p class="muted" style="margin:6px 0 0;font-size:13px">⚠️ ${d.stuck_cnt} أوردر اتسلّم من أكتر من أسبوع وفلوسه لسه ما وصلتش نقطة (${money(d.stuck_sum)}) — اسألهم عليه.</p>` : ''}
   </div>`;
 }
 
