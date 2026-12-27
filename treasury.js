@@ -7,6 +7,8 @@ function money(v) {
 
 const LEDGER_TYPES = [
   ['capital', 'زيادة رأس مال', 'in'],
+  ['shopzy_in', 'وارد شوبزي', 'in'],
+  ['ad_refund', 'فلوس رجعت من أكونت إعلانات', 'in'],
   ['other_in', 'وارد آخر', 'in'],
   ['purchase', 'شراء بضاعة', 'out'],
   ['inbound', 'نقل بضاعة للمخزن', 'out'],
@@ -17,7 +19,7 @@ const LEDGER_TYPES = [
   ['expense', 'مصروف آخر', 'out'],
   ['transfer', 'تحويل بين البنك والمحفظة', 'xfer'],
 ];
-const TYPE_LABEL = { ...Object.fromEntries(LEDGER_TYPES.map(([k, l]) => [k, l])), shopzy_in: 'وارد شوبزي' };
+const TYPE_LABEL = { ...Object.fromEntries(LEDGER_TYPES.map(([k, l]) => [k, l])) };
 const HOLDER_LABEL = { bank: 'البنك', wallet: 'المحفظة' };
 
 // تسميات كل الأنواع للعرض في معاينة الرفع
@@ -64,6 +66,11 @@ export async function renderTreasury(container, workspace) {
   ]);
   const productChoices = [...new Set([...(groups || []).map((g) => g.name), ...(allProds || []).map((p) => p.name)]
     .filter((n) => n && !/^[0-9a-f]{8}-[0-9a-f]{4}-/.test(n)))];
+  const adAccounts = (adb.data || []).map((a) => ({ key: a.platform === 'tiktok' ? 'tiktok' : null, label: a.account, platform: a.platform }));
+  { // مفتاح أكونت ميتا = meta:<id>
+    const { data: accs } = await supabase.from('ad_accounts').select('external_id, name, platform').eq('workspace_id', workspace.id).eq('is_active', true);
+    for (const a of adAccounts) if (a.platform !== 'tiktok') { const m = (accs || []).find((x) => x.name === a.label); a.key = m ? 'meta:' + m.external_id : null; }
+  }
 
   const { data: claims } = await supabase
     .from('provider_claims')
@@ -125,6 +132,9 @@ export async function renderTreasury(container, workspace) {
             <label>المبلغ<input name="amount" type="number" step="0.01" min="0" required /></label>
             <label id="lf-product-wrap" hidden>المنتج<input name="product" list="lf-products" maxlength="80" placeholder="اختار أو اكتب منتج جديد" /></label>
             <datalist id="lf-products">${productChoices.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
+            <label id="lf-acc-wrap" hidden>الأكونت
+              <select name="account_key">${(adAccounts || []).map((a) => `<option value="${esc(a.key)}">${esc(a.label)}</option>`).join('')}</select>
+            </label>
             <label id="lf-qty-wrap" hidden>عدد القطع<input name="qty" type="number" step="1" min="0" /></label>
             <label><span id="lf-fee-label">الرسوم</span><input name="fee" type="number" step="0.01" min="0" value="0" /></label>
             <label>التاريخ<input name="entry_date" type="date" value="${new Date().toISOString().slice(0, 10)}" /></label>
@@ -600,7 +610,7 @@ function entriesTable(entries, partners) {
     <tbody>${entries.map((e) => `
       <tr>
         <td>${esc(e.entry_date)}</td>
-        <td class="k">${esc(TYPE_LABEL[e.type] || e.type)}${e.partner_id ? ' — ' + esc(pname(e.partner_id)) : ''}</td>
+        <td class="k">${esc(e.type === 'ad_topup' && Number(e.amount) < 0 ? 'فلوس رجعت من أكونت إعلانات' : (TYPE_LABEL[e.type] || e.type))}${e.partner_id ? ' — ' + esc(pname(e.partner_id)) : ''}</td>
         <td>${money(e.amount)}</td>
         <td>${e.fee ? money(e.fee) : '—'}</td>
         <td>${e.type === 'transfer' ? `${HOLDER_LABEL[e.holder] || '?'} ← ${HOLDER_LABEL[e.to_holder] || '?'}` : (HOLDER_LABEL[e.holder] || '—')}</td>
@@ -623,6 +633,7 @@ function wireLedgerForm(root, workspace) {
     form.querySelector('#lf-received-wrap').hidden = t !== 'purchase';
     form.querySelector('#lf-product-wrap').hidden = t !== 'purchase';
     form.querySelector('#lf-qty-wrap').hidden = t !== 'purchase';
+    const acc = form.querySelector('#lf-acc-wrap'); if (acc) acc.hidden = !(t === 'ad_topup' || t === 'ad_refund');
     form.querySelector('#lf-fee-label').textContent = t === 'purchase' ? 'نقل / توصيل للمخزن' : 'الرسوم';
   };
   typeSel.onchange = syncFields;
@@ -644,8 +655,9 @@ function wireLedgerForm(root, workspace) {
     const row = {
       workspace_id: workspace.id,
       entry_date: v.entry_date,
-      type: v.type,
-      amount,
+      type: v.type === 'ad_refund' ? 'ad_topup' : v.type,
+      amount: v.type === 'ad_refund' ? -amount : amount,
+      account_key: (v.type === 'ad_topup' || v.type === 'ad_refund') && v.account_key ? v.account_key : null,
       fee: Number(v.fee) || 0,
       holder: v.holder || null,
       to_holder: v.type === 'transfer' ? v.to_holder : null,
