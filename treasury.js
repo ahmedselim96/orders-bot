@@ -24,7 +24,7 @@ const HOLDER_LABEL = { bank: 'البنك', wallet: 'المحفظة' };
 const IMPORT_LABEL = {
   capital: 'زيادة رأس مال', shopzy_in: 'وارد شوبزي', other_in: 'وارد آخر',
   purchase: 'شراء بضاعة', inbound: 'نقل للمخزن', supplier_fee: 'مصاريف مورد',
-  ad_topup: 'شحن إعلاني', easyorder: 'مصاريف إيزي أوردر', partner_withdrawal: 'سحب شريك',
+  ad_refund: 'رد رصيد إعلاني', ad_topup: 'شحن إعلاني', easyorder: 'مصاريف إيزي أوردر', partner_withdrawal: 'سحب شريك',
   expense: 'مصروف', transfer: 'تحويل',
 };
 
@@ -437,6 +437,8 @@ function categorize(hasIn, bayan, product) {
   if (hasIn) {
     if (numKw(t, 'رصيد اول', 'اول المده', 'اول المدة')) return 'capital';
     if (numKw(t, 'شوبزي', 'شوبزى', 'shopzy')) return 'shopzy_in';
+    // فلوس راجعة من رصيد إعلاني (مثلًا شريك صرف من الأكونت وردّها) = شحن إعلاني بالسالب، مش دخل
+    if (numKw(t, 'رصيد اعلاني', 'رصيد اعلانى', 'رد رصيد', 'تيك توك', 'رصيد تيك', 'رصيد فيس')) return 'ad_refund';
     return 'other_in';
   }
   if (numKw(t, 'ايزي اوردر', 'ايزى اوردر', 'easy order', 'easyorder', 'ايزي اوردرز')) return 'easyorder';
@@ -510,7 +512,8 @@ function parseKhazna(matrix) {
     if (product && product !== bayan) extra.push(product);
     if (person) extra.push('بواسطة ' + person);
     if (extra.length) note = (note ? note + ' — ' : '') + extra.join(' | ');
-    rows.push({ type, amount, note: note || null, product_code: product || null, entry_date: toDateStr(r[idx.date]) });
+    if (type === 'ad_refund') rows.push({ type: 'ad_topup', amount: -amount, note: note || null, product_code: product || null, entry_date: toDateStr(r[idx.date]) });
+    else rows.push({ type, amount, note: note || null, product_code: product || null, entry_date: toDateStr(r[idx.date]) });
     summary[type] = (summary[type] || 0) + 1;
     if (hasIn) inflow += amount; else outflow += amount;
   }
