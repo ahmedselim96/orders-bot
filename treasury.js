@@ -36,7 +36,7 @@ let partnersCache = [];
 export async function renderTreasury(container, workspace) {
   container.innerHTML = `<section class="dash"><div class="loading">جاري تحميل الخزنة…</div></section>`;
 
-  const [bal, wallet, partners, profits, where, adb, npl] = await Promise.all([
+  const [bal, wallet, partners, profits, where, adb, npl, eob] = await Promise.all([
     supabase.rpc('treasury_balances', { p_workspace: workspace.id }),
     supabase.rpc('wallet_summary', { p_workspace: workspace.id }),
     supabase.rpc('partner_shares', { p_workspace: workspace.id }),
@@ -44,6 +44,7 @@ export async function renderTreasury(container, workspace) {
     supabase.rpc('profit_whereabouts', { p_workspace: workspace.id }),
     supabase.rpc('ad_balances', { p_workspace: workspace.id }),
     supabase.rpc('noqta_pipeline', { p_workspace: workspace.id }),
+    supabase.rpc('easyorders_balance', { p_workspace: workspace.id }),
   ]);
 
   if (bal.error) {
@@ -108,6 +109,7 @@ export async function renderTreasury(container, workspace) {
       ${noqtaCard(npl.data)}
       ${where.data ? whereCard(where.data) : ''}
       ${adsCard(adb.data)}
+      ${eoCard(eob.data)}
 
       ${(transit || []).length ? transitCard(transit) : ''}
 
@@ -184,6 +186,15 @@ export async function renderTreasury(container, workspace) {
     </section>`;
 
   wireLedgerForm(container, workspace);
+  const eoForm = container.querySelector('#eo-form');
+  if (eoForm) eoForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const usd = Number(new FormData(eoForm).get('usd'));
+    const { error } = await supabase.rpc('set_easyorders_balance', { p_workspace: workspace.id, p_usd: usd });
+    if (error) return toast(arabicError(error), true);
+    toast('اتحدّث رصيد إيزي أوردر.');
+    renderTreasury(container, workspace);
+  };
   wireClaims(container, workspace);
   container.querySelectorAll('.transit-arrived').forEach((b) => {
     b.onclick = async () => {
@@ -243,6 +254,28 @@ export function noqtaCard(d) {
     </div>
     ${lp ? `<p class="muted" style="margin:10px 0 0;font-size:13px">آخر تحويل: <b>${money(lp.amount)}</b> يوم ${esc(String(lp.at).slice(0, 10))} — ${lp.recorded ? '✓ متسجّل في الخزنة' : '<b style="color:var(--err-text)">لسه مش متسجّل في الخزنة</b> (سجّله «وارد نقطة»)'}</p>` : ''}
     ${Number(d.stuck_cnt) ? `<p class="muted" style="margin:6px 0 0;font-size:13px">⚠️ ${d.stuck_cnt} أوردر اتسلّم من أكتر من أسبوع وفلوسه لسه ما وصلتش نقطة (${money(d.stuck_sum)}) — اسألهم عليه.</p>` : ''}
+  </div>`;
+}
+
+// رصيد إيزي أوردر (تقديري) + تحديثه
+function eoCard(d) {
+  const est = d ? Number(d.est_usd) : null;
+  const cls = est == null ? '' : est <= 0.5 ? 'kpi-bad' : est < 2 ? 'kpi-bad' : 'kpi-good';
+  return `<div class="card breakdown" id="eo-card">
+    <div class="bd-head"><h2>🛒 رصيد إيزي أوردر</h2></div>
+    ${d ? `<div class="kpi-grid">
+      <div class="kpi ${cls}"><div class="kpi-label">الرصيد التقديري دلوقتي</div><div class="kpi-value">$${est.toFixed(2)}</div>
+        <div class="muted" style="font-size:12px;margin-top:4px">≈ ${Math.max(0, Math.floor(est / Number(d.per_order)))} أوردر · بيكفي ${d.days_left ?? '—'} يوم</div></div>
+      <div class="kpi"><div class="kpi-label">الاستهلاك اليومي</div><div class="kpi-value">$${Number(d.per_day_usd).toFixed(2)}</div>
+        <div class="muted" style="font-size:12px;margin-top:4px">0.04$ على كل أوردر (متوسط آخر 7 أيام)</div></div>
+    </div>
+    <p class="muted" style="margin:10px 0 0;font-size:12px">آخر رصيد كتبته: $${Number(d.anchor_usd).toFixed(2)} يوم ${esc(String(d.anchor_at).slice(0, 10))} — من وقتها ${d.orders_since} أوردر (−$${Number(d.used_usd).toFixed(2)})${Number(d.topups_usd) ? ` وشحنات +$${Number(d.topups_usd).toFixed(2)}` : ''}. التنبيه بيظهر تحت 2$.</p>`
+    : '<p class="muted" style="margin:0">اكتب رصيدك الحالي في إيزي أوردر، والسيستم هيحسب الاستهلاك وينبّهك قبل ما يخلص.</p>'}
+    <form id="eo-form" class="row" style="gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap">
+      <label class="muted" style="font-size:13px">الرصيد اللي ظاهر في إيزي أوردر دلوقتي ($)</label>
+      <input name="usd" type="number" step="0.001" min="0" required style="max-width:140px" />
+      <button class="btn" type="submit">تحديث</button>
+    </form>
   </div>`;
 }
 
