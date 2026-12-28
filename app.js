@@ -53,6 +53,8 @@ const PROVIDERS = [
     toSettings: (v) => ({ ad_account_ids: v.ad_accounts.split(/[,،\s]+/).map((s) => s.trim()).filter(Boolean).map((s) => (s.startsWith('act_') ? s : `act_${s}`)) }) },
   { id: 'easyorders', name: 'EasyOrders', kind: 'webhook',
     desc: 'تسوية الأوردرات — بنكشف اللي اتعمل في إيزي أوردر وماوصلش نقطة. اعمل الرابط ده وضيفه في EasyOrders ← Webhooks كـ webhook جديد (سيب أي ويبهوك موجود زي ما هو).' },
+  { id: 'telegram', name: 'إنذارات تليجرام', kind: 'telegram',
+    desc: 'الإنذارات المهمة (منتج خلص، نقطة ما حوّلتش، رصيد الإعلانات أو إيزي أوردر قرب يخلص) بتتبعت على جروب الشركاء في تليجرام.' },
   { id: 'tiktok', name: 'TikTok Ads', desc: 'محتاج تطبيق مطوّرين وموافقة الحساب. مرحلة لاحقة.', disabled: true, fields: [] },
 ];
 
@@ -228,6 +230,7 @@ async function renderIntegrations() {
   for (const p of PROVIDERS) {
     if (p.disabled) continue;
     if (p.kind === 'webhook') { wireWebhookCard(p, byProvider[p.id]); continue; }
+    if (p.kind === 'telegram') { wireTelegramCard(p, byProvider[p.id]); continue; }
     document.getElementById(`form-${p.id}`).onsubmit = (e) => saveIntegration(e, p, byProvider[p.id]);
     const del = document.getElementById(`del-${p.id}`);
     if (del) del.onclick = () => deleteIntegration(p, byProvider[p.id]);
@@ -296,8 +299,59 @@ async function generateWebhook(p) {
   } catch (err) { toast(arabicError(err), true); }
 }
 
+// --- إنذارات تليجرام ---
+function telegramCard(p, row) {
+  const status = row ? STATUS_LABELS[row.status] : null;
+  const chat = row?.settings?.chat_title;
+  return `
+    <article class="card provider">
+      <div class="provider-head"><h2>${esc(p.name)}</h2>
+        ${status ? `<span class="badge ${status.cls}">${row.status === 'connected' && chat ? 'شغّال' : status.text}</span>` : `<span class="badge badge-off">مش مربوط</span>`}</div>
+      <p class="muted">${esc(p.desc)}</p>
+      ${row ? `<dl class="meta">${chat ? `<div><dt>الجروب</dt><dd>${esc(chat)}</dd></div>` : ''}
+        ${row.last_error ? `<div class="err"><dt>ملاحظة</dt><dd>${esc(row.last_error)}</dd></div>` : ''}</dl>` : ''}
+      <ol class="muted" style="font-size:13px;margin:6px 0 10px;padding-inline-start:18px;line-height:1.9">
+        <li>في تليجرام افتح <b>@BotFather</b> ← ابعت <code>/newbot</code> ← اختار اسم ← هيبعتلك <b>توكن</b>.</li>
+        <li>ضيف البوت الجديد لجروب الشركاء، وابعت أي رسالة في الجروب (مثلًا: تجربة).</li>
+        <li>الصق التوكن هنا ودوس «حفظ وربط».</li>
+      </ol>
+      <form id="tg-form" class="row" style="gap:8px;flex-wrap:wrap">
+        <input name="token" type="password" autocomplete="off" placeholder="${row ? 'التوكن محفوظ — الصق توكن جديد لو عايز تغيّره' : '123456789:AA...'}" style="flex:1;min-width:220px" ${row ? '' : 'required'} />
+        <button class="btn btn-primary" type="submit">${row ? 'حفظ وربط' : 'حفظ وربط'}</button>
+        ${row ? `<button class="btn btn-ghost" type="button" id="tg-test">رسالة تجربة</button><button class="btn btn-danger" type="button" id="del-telegram">فصل</button>` : ''}
+      </form>
+    </article>`;
+}
+
+function wireTelegramCard(p, row) {
+  const ws = state.currentWs;
+  const run = async (test) => {
+    const { data, error } = await supabase.functions.invoke('notify-telegram', { body: { workspace_id: ws.id, test } });
+    if (error) return toast(arabicError(error), true);
+    const o = (data && data.out && data.out[0]) || {};
+    if (o.error) toast('تليجرام: ' + o.error, true);
+    else if (o.waiting_group) toast('البوت لسه مش شايف الجروب: ضيفه للجروب وابعت أي رسالة هناك، وبعدين دوس «رسالة تجربة».', true);
+    else toast(test ? 'اتبعتت رسالة تجربة للجروب ✓' : 'اتربط ✓ — شوف الجروب.');
+    await renderIntegrations();
+  };
+  document.getElementById('tg-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const token = String(new FormData(e.target).get('token') || '').trim();
+    if (token) {
+      const { error } = await supabase.rpc('set_telegram_token', { p_workspace: ws.id, p_token: token });
+      if (error) return toast(arabicError(error), true);
+    }
+    await run(false);
+  };
+  const test = document.getElementById('tg-test');
+  if (test) test.onclick = () => run(true);
+  const del = document.getElementById('del-telegram');
+  if (del) del.onclick = () => deleteIntegration(p, row);
+}
+
 function providerCard(p, row) {
   if (p.kind === 'webhook') return webhookCard(p, row);
+  if (p.kind === 'telegram') return telegramCard(p, row);
   const status = row ? STATUS_LABELS[row.status] : null;
   const hasSecret = !!row?.secret_id;
   const settingsValue = (key) => key === 'ad_accounts' ? (row?.settings?.ad_account_ids || []).join(', ') : '';
