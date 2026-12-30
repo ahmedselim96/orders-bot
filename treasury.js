@@ -252,7 +252,7 @@ export function noqtaCard(d) {
       ${box('✅ جاهز للتحويل الجاي', ready, `بيزيد كل ما شركة الشحن تسلّم نقطة · التحويل الجاي: ${nxTxt}${Number(d.pending_costs) ? ` · بعد خصم مصاريف ${money(d.pending_costs)}` : ''}`, 'kpi-good')}
       ${Number(d.pending_withdrawal) ? box('⏳ تحويل قيد التنفيذ', d.pending_withdrawal, 'نقطة طلبته ولسه ما وصلش البنك') : ''}
     </div>
-    ${lp ? `<p class="muted" style="margin:10px 0 0;font-size:13px">آخر تحويل: <b>${money(lp.amount)}</b> يوم ${esc(String(lp.at).slice(0, 10))} — ${lp.recorded ? '✓ متسجّل في الخزنة' : '<b style="color:var(--err-text)">لسه مش متسجّل في الخزنة</b> (سجّله «وارد نقطة»)'}</p>` : ''}
+    ${lp ? `<p class="muted" style="margin:10px 0 0;font-size:13px">آخر تحويل: <b>${money(lp.amount)}</b> يوم ${esc(String(lp.at).slice(0, 10))} — ${lp.recorded ? '✓ متسجّل في الخزنة' : lp.status === 'pending' ? '⏳ نقطة طلبته ولسه ما وصلش البنك — سجّله «وارد نقطة» أول ما يوصل' : '<b style="color:var(--err-text)">لسه مش متسجّل في الخزنة</b> (سجّله «وارد نقطة»)'}</p>` : ''}
     ${Number(d.stuck_cnt) ? `<p class="muted" style="margin:6px 0 0;font-size:13px">⚠️ ${d.stuck_cnt} أوردر اتسلّم من أكتر من أسبوع وفلوسه لسه ما وصلتش نقطة (${money(d.stuck_sum)}) — اسألهم عليه.</p>` : ''}
   </div>`;
 }
