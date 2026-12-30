@@ -20,10 +20,13 @@ export async function renderProducts(container, workspace) {
   ]);
   const ul = unlinked || [];
   const gnames = (groups || []).map((g) => g.name);
+  // منتجات جديدة جاية من الأوردرات ولسه مش مربوطة: تظهر كمان في قايمة الحملات، عشان تربط الحملة والمنتج ببعض في خطوة واحدة
+  const newProducts = ul.filter((u) => u.kind === 'order' && !gnames.includes(u.item)).map((u) => u.item);
   const groupSelect = (item, kind) => `
     <select class="link-sel" data-kind="${kind}" data-item="${esc(item)}">
       <option value="">— اختار —</option>
       ${gnames.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}
+      ${kind === 'campaign' ? newProducts.map((n) => `<option value="__order:${esc(n)}">🆕 ${esc(n)} (منتج جديد من الأوردرات)</option>`).join('') : ''}
       <option value="__new">➕ منتج جديد بنفس الاسم</option>
       ${kind === 'campaign' ? '<option value="حملات تجربة">🧪 حملة تجربة (من غير منتج)</option>' : ''}
     </select>`;
@@ -43,6 +46,7 @@ export async function renderProducts(container, workspace) {
       ${ul.length ? `<div class="card breakdown">
         <div class="bd-head"><h2>🔗 ربط المنتجات والحملات <span class="pill">${ul.length}</span></h2></div>
         <p class="muted" style="margin:0 0 10px">كل منتج في نقطة وكل حملة لازم تبقى تابعة لمنتج واحد، عشان التكلفة (من مشتريات الخزنة) والصرف يتحسبوا عليه صح. اختار المنتج واتحفظ على طول.</p>
+        <p class="note muted" style="font-size:12.5px;margin:0 0 10px">منتج تيست جديد؟ من قايمة الحملة اختار اسمه اللي عليه 🆕، فالمنتج والحملة يتربطوا ببعض مرة واحدة.</p>
         ${ul.some((u) => u.kind === 'order') ? `<h3 class="group-title">منتجات من الأوردرات</h3><div class="table-wrap"><table>
           <thead><tr><th>الاسم في نقطة</th><th>أوردرات</th><th>آخر أوردر</th><th>تابع لـ</th></tr></thead>
           <tbody>${linkRows('order')}</tbody></table></div>` : ''}
@@ -90,6 +94,12 @@ export async function renderProducts(container, workspace) {
       if (!g) return;
       if (g === '__new') g = sel.dataset.item;
       sel.disabled = true;
+      if (g.startsWith('__order:')) {
+        // الحملة على منتج جديد من الأوردرات: نعمل المنتج من الأوردرات الأول، وبعدين نربط الحملة بيه
+        g = g.slice(8);
+        const { error: oe } = await supabase.rpc('link_item', { p_workspace: workspace.id, p_kind: 'order', p_item: g, p_group: g });
+        if (oe) { sel.disabled = false; return toast(arabicError(oe), true); }
+      }
       const { error: le } = await supabase.rpc('link_item', { p_workspace: workspace.id, p_kind: sel.dataset.kind, p_item: sel.dataset.item, p_group: g });
       if (le) { sel.disabled = false; return toast(arabicError(le), true); }
       toast(`اتربط بـ «${g}».`);
