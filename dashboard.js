@@ -530,7 +530,7 @@ function wireControls(root) {
     const dash = root.querySelector('.dash'); dash?.classList.add('is-loading');
     if (dash) dash.dataset.project = view.filters.project || '';
     paintAlerts(); renderFilters(root);
-    await Promise.all([loadKpis(), loadBreakdown(), loadFunnel(), loadSafqaMoney()]);
+    await Promise.all([loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadSafqaMoney()]);
     dash?.classList.remove('is-loading');
   };
 
