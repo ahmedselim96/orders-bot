@@ -180,7 +180,7 @@ export async function renderDashboard(container, workspace) {
   if (!view.from) { const [f, t] = presetRange(view.preset); view.from = f; view.to = t; }
 
   container.innerHTML = `
-    <section class="dash">
+    <section class="dash" data-project="${view.filters.project || ''}">
       <div id="alerts-area"></div>
       <div id="cust-search"></div>
       <div class="sync-bar">
@@ -229,7 +229,12 @@ export async function renderDashboard(container, workspace) {
         <div class="table-wrap" id="score-area"><div class="loading">…</div></div>
       </div>
 
-      <div class="card breakdown">
+      <div class="card breakdown safqa-only" id="safqa-card">
+        <div class="bd-head"><h2>🤝 فلوس صفقة</h2></div>
+        <div id="safqa-money"><div class="loading">…</div></div>
+      </div>
+
+      <div class="card breakdown noqta-only">
         <div class="bd-head"><h2>🏭 فلوس نقطة وشركة الشحن</h2></div>
         <div id="fees-area"><div class="loading">…</div></div>
       </div>
@@ -240,13 +245,13 @@ export async function renderDashboard(container, workspace) {
         <p class="note muted" style="font-size:12.5px">CTR جودة الاستهداف · Hook جودة أول 3 ثواني · LPV% جودة اللينك/اللاندينج · CVR جودة العرض/الصفحة · CPP تكلفة الشراء</p>
       </div>
 
-      <div class="card breakdown" id="recon-card" hidden>
+      <div class="card breakdown noqta-only" id="recon-card" hidden>
         <div class="bd-head"><h2>🔎 تسوية EasyOrders <span id="recon-count" class="pill"></span></h2></div>
         <div class="table-wrap" id="recon-area"></div>
         <p class="note muted" style="font-size:12.5px">أوردرات اتعملت في إيزي أوردر وماوصلتش نقطة بعد فترة سماح — راجعها مع الفلفلمنت.</p>
       </div>
 
-      <div class="card breakdown" id="stock-card" hidden>
+      <div class="card breakdown noqta-only" id="stock-card" hidden>
         <div class="bd-head"><h2>📦 المخزون و DOH</h2></div><p class="note muted" style="font-size:12.5px;margin:0 0 8px">المتاح للبيع جاي من نقطة مباشرة. <b>DOH</b> = المخزون يكفي كام يوم.</p>
         <div class="table-wrap" id="stock-area"></div>
       </div>
@@ -255,7 +260,7 @@ export async function renderDashboard(container, workspace) {
   wireControls(container);
   wireSync();
   customerSearchCard(document.getElementById('cust-search'), view.workspace);
-  await Promise.all([loadAlerts(), loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadStock(), loadReconciliation(), loadOptions(), loadFees()]);
+  await Promise.all([loadAlerts(), loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadStock(), loadReconciliation(), loadOptions(), loadFees(), loadSafqaMoney()]);
 }
 
 // ---- تسوية EasyOrders (أوردرات ماوصلتش نقطة) ----
@@ -436,11 +441,27 @@ async function productFullTable(area) {
 }
 
 // ---- التنبيهات ----
+// التنبيهات حسب المشروع: تنبيهات نقطة (المخزن، المحفظة، الفلفلمنت) بتختفي في صفقة، وتنبيهات منتجات صفقة بتختفي في نقطة
+const NOQTA_ALERTS = new Set(['noqta_due', 'noqta_missed_payout', 'noqta_fee_high', 'noqta_unrecorded', 'noqta_balance', 'stock_low', 'awaiting_stock',
+  'missing_cost', 'claims_open', 'stock_zero_campaign', 'stock_test', 'foreign_orders', 'foreign_blocked', 'unknown_status', 'unlinked']);
+const PRODUCT_ALERTS = new Set(['cr_low', 'ndr_low', 'product_loss', 'cpp_high', 'campaign_cpo_high']);
+let ALERTS = [];
+function alertProject(a) {
+  if (String(a.product || '').includes('صفقة') || String(a.detail || '').includes('صفقة')) return 'safqa';
+  if (NOQTA_ALERTS.has(a.kind) || PRODUCT_ALERTS.has(a.kind)) return 'noqta';
+  return '';
+}
 async function loadAlerts() {
+  const { data, error } = await supabase.rpc('dashboard_alerts', { p_workspace: view.workspace.id });
+  ALERTS = error || !data ? [] : data;
+  paintAlerts();
+}
+function paintAlerts() {
   const area = document.getElementById('alerts-area');
   if (!area) return;
-  const { data, error } = await supabase.rpc('dashboard_alerts', { p_workspace: view.workspace.id });
-  if (error || !data || !data.length) { area.innerHTML = ''; return; }
+  const pr = view.filters.project || '';
+  const data = ALERTS.filter((a) => !pr || !alertProject(a) || alertProject(a) === pr);
+  if (!data.length) { area.innerHTML = ''; return; }
   const order = { critical: 0, warning: 1, info: 2 };
   data.sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9));
   const icon = (k) => ({ product_loss: '📉', cpp_high: '💸', stock_zero_campaign: '🚨', sync_stale: '🔌', stock_test: '🧪', claims_open: '🧾', foreign_orders: '🚫', foreign_blocked: '🚫', noqta_unrecorded: '🏦', noqta_balance: '⚖️', awaiting_stock: '📦', missing_cost: '🏷️', unknown_status: '❓' }[k] || '⚠️');
@@ -507,7 +528,9 @@ function wireControls(root) {
     if (b.dataset.proj) view.filters.project = b.dataset.proj; else delete view.filters.project;
     root.querySelectorAll('#project-bar .proj').forEach((x) => x.classList.toggle('chip-on', x === b));
     const dash = root.querySelector('.dash'); dash?.classList.add('is-loading');
-    await Promise.all([loadKpis(), loadBreakdown(), loadFunnel()]);
+    if (dash) dash.dataset.project = view.filters.project || '';
+    paintAlerts(); renderFilters(root);
+    await Promise.all([loadKpis(), loadBreakdown(), loadFunnel(), loadSafqaMoney()]);
     dash?.classList.remove('is-loading');
   };
 
@@ -565,7 +588,7 @@ function wireSync() {
 async function refreshData() {
   updateRangeLabel();
   const dash = document.querySelector('.dash'); dash?.classList.add('is-loading');
-  await Promise.all([loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadStock(), loadOptions()]);
+  await Promise.all([loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadStock(), loadOptions(), loadSafqaMoney()]);
   dash?.classList.remove('is-loading');
   prefetchProjects();
 }
@@ -667,6 +690,21 @@ async function loadBreakdown() {
 }
 
 // ---- فلوس نقطة وشركة الشحن ----
+async function loadSafqaMoney() {
+  const area = document.getElementById('safqa-money');
+  if (!area || view.filters.project !== 'safqa') return;
+  const { data: d, error } = await rpcC('safqa_money', { p_workspace: view.workspace.id, p_from: view.from, p_to: view.to });
+  if (error || !d) { area.innerHTML = `<div class="err-box">${esc(error?.message || 'مفيش بيانات')}</div>`; return; }
+  const left = Number(d.delivered_all) - Number(d.received);
+  const box = (label, v, sub) => `<div class="kpi"><div class="kpi-label">${label}</div><div class="kpi-value">${fmt(v, 'money')}</div>${sub ? `<div class="muted" style="font-size:12px">${sub}</div>` : ''}</div>`;
+  area.innerHTML = `<div class="kpi-grid">
+    ${box('عمولات اتسلّمت في الفترة', d.period_delivered, `${d.period_delivered_n} أوردر`)}
+    ${box('عمولات جاية (لو اتسلّموا)', d.open, `${d.open_n} أوردر شغّال، منهم ${d.shipping_n} في الشحن`)}
+    ${box('اتحوّل من صفقة', d.received, 'مسجّل في الخزنة «وارد صفقة»')}
+    ${box('لسه عند صفقة', left, 'عمولات اتسلّمت ولسه ما اتحوّلتش')}
+  </div>`;
+}
+
 async function loadFees() {
   const area = document.getElementById('fees-area');
   if (!area) return;
@@ -731,7 +769,10 @@ function renderFilters(root) {
   const opt = view.options || {};
   host.innerHTML = FILTER_DEFS.map(([key, label]) => {
     let values = [];
-    if (key === 'product_code') values = (opt.product || []).map((p) => ({ v: p.code, t: p.name || p.code }));
+    const pr = view.filters.project || '';
+    const inProj = (name) => !pr || (String(name || '').includes('صفقة') ? pr === 'safqa' : pr === 'noqta');
+    if (key === 'product_code') values = (opt.product || []).filter((p) => inProj(p.name || p.code)).map((p) => ({ v: p.code, t: p.name || p.code }));
+    else if (key === 'source') values = (opt[key] || []).filter((v) => !pr || (v === 'safqa') === (pr === 'safqa')).map((v) => ({ v, t: labelFor(key, v) }));
     else values = (opt[key] || []).map((v) => ({ v, t: labelFor(key, v) }));
     const active = view.filters[key] || [];
     if (!values.length && !active.length) return '';
