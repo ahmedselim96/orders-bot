@@ -26,12 +26,6 @@ const PROVIDERS = [
       { key: 'password', label: 'الباسورد', type: 'password', autocomplete: 'new-password' },
     ],
     toSecret: (v) => JSON.stringify({ email: v.email.trim(), password: v.password }) },
-  { id: 'safqa', name: 'صفقة', desc: 'سحب الأوردرات وحالاتها وأرباحها من حساب صفقة.',
-    fields: [
-      { key: 'email', label: 'الإيميل', type: 'text', autocomplete: 'off' },
-      { key: 'password', label: 'الباسورد', type: 'password', autocomplete: 'new-password' },
-    ],
-    toSecret: (v) => JSON.stringify({ email: v.email.trim(), password: v.password }) },
   { id: 'shopzy', name: 'شوبزي', desc: 'سحب الأوردرات والحالة والمستحق من لوحة شوبزي.',
     fields: [
       { key: 'email', label: 'الإيميل', type: 'text', autocomplete: 'off' },
