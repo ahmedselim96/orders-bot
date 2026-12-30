@@ -333,7 +333,7 @@ async function loadFunnel() {
   const area = document.getElementById('funnel-area');
   if (!area) return;
   const { data, error } = await supabase.rpc('dashboard_funnel', {
-    p_workspace: view.workspace.id, p_from: view.from, p_to: view.to,
+    p_workspace: view.workspace.id, p_from: view.from, p_to: view.to, p_project: view.filters.project || null,
   });
   if (error) { area.innerHTML = `<div class="err-box">${esc(error.message)}</div>`; return; }
   if (!data || !data.length) { area.innerHTML = `<div class="muted empty">مفيش حملات بصرف في الفترة دي — اربط ميتا الأول</div>`; return; }
@@ -368,7 +368,7 @@ async function loadScore() {
 
 // جدول المنتجات الكامل: نفس أرقام الكروت العامة لكل منتج
 async function productFullTable(area) {
-  const args = { p_workspace: view.workspace.id, p_from: view.from, p_to: view.to };
+  const args = { p_workspace: view.workspace.id, p_from: view.from, p_to: view.to, p_project: view.filters.project || null };
   const [{ data, error }, { data: pd }] = await Promise.all([supabase.rpc('product_perf', args), supabase.rpc('product_pnl', args)]);
   if (error) { area.innerHTML = `<div class="err-box">${esc(error.message)}</div>`; return; }
   const pnl = Object.fromEntries((pd || []).map((x) => [x.product, x]));
@@ -592,7 +592,7 @@ async function loadBreakdown() {
 
   // المنتج: نجيب كمان الصافي بعد الإعلانات والمصاريف (نفس أرقام صفحة الأرباح)
   const isProduct = view.dimension === 'product_code';
-  const noFilters = !Object.values(view.filters || {}).some((v) => v && v.length);
+  const noFilters = !Object.entries(view.filters || {}).some(([k, v]) => k !== 'project' && v && v.length);
   let pnl = null;
   if (isProduct && noFilters) return productFullTable(area);
   const showNet = isProduct && pnl;
