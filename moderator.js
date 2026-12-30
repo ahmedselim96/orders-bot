@@ -8,7 +8,7 @@ const RAW = {
 };
 const ST = { pending: 'مستني تأكيد', confirmed: 'متأكد', in_progress: 'في الطريق', delivered: 'اتسلّم', returned: 'مرتجع', cancelled: 'ملغي', on_hold: 'متأجل' };
 const pillCls = (s) => (s === 'delivered' ? 'pill-up' : s === 'returned' || s === 'cancelled' ? 'pill-down' : 'pill-flat');
-const statusTxt = (o) => RAW[o.status_raw] || ST[o.status] || o.status_raw || '—';
+const statusTxt = (o) => (o.source === 'safqa' && o.status_raw) || RAW[o.status_raw] || ST[o.status] || o.status_raw || '—';
 const money = (v) => Math.round(Number(v || 0)).toLocaleString('en-US') + ' ج';
 const cairoToday = () => new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10);
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -41,11 +41,11 @@ function lookupTable(rows) {
   return `<div class="muted" style="margin:0 0 8px">✅ لقينا ${rows.length} أوردر</div><div class="table-wrap"><table>
     <thead><tr><th>رقم الأوردر</th><th>كود الشحنة (على البوليصة)</th><th>التاريخ</th><th>العميل</th><th>الموبايل</th><th>المنتج</th><th>النوع</th><th>الحالة</th></tr></thead>
     <tbody>${rows.map((o) => `<tr>
-      <td class="k">${esc(o.order_code || '—')}${o.source === 'shopzy' ? ' <span class="muted" style="font-size:11px">(شوبزي)</span>' : ''}</td>
-      <td>${esc(o.shipment_code || '—')}${o.tracking ? `<div class="muted" style="font-size:11px">${esc(o.tracking)}</div>` : ''}</td>
+      <td class="k">${esc(o.order_code || '—')}${o.source === 'shopzy' ? ' <span class="muted" style="font-size:11px">(شوبزي)</span>' : o.source === 'safqa' ? ' <span class="muted" style="font-size:11px">(صفقة)</span>' : ''}</td>
+      <td>${o.source === 'safqa' ? '<span class="muted">صفقة</span>' : esc(o.shipment_code || '—')}${o.tracking ? `<div class="muted" style="font-size:11px">${esc(o.tracking)}</div>` : ''}</td>
       <td>${esc(o.date || '')}</td><td>${esc(o.customer || '')}</td><td dir="ltr">${esc(o.phone || '')}</td><td>${esc(o.items || '')}</td>
       <td>${o.type === 'exchange' ? `🔁 استبدال${o.parent_code ? ` لأوردر ${esc(o.parent_code)}` : ''}` : 'أوردر عادي'}${Number(o.exchanges) ? `<div class="muted" style="font-size:11px">اتعمله ${o.exchanges} استبدال</div>` : ''}</td>
-      <td><span class="pill ${pillCls(o.status)}">${esc(statusTxt(o))}</span>${o.return_reason ? `<div class="muted" style="font-size:11px">${esc(o.return_reason)}</div>` : ''}</td></tr>`).join('')}
+      <td><span class="pill ${pillCls(o.status)}">${esc(statusTxt(o))}</span>${o.return_reason ? `<div class="muted" style="font-size:11px">${esc(o.return_reason)}</div>` : ''}${o.source === 'safqa' && o.tries != null ? `<div class="muted" style="font-size:11px">محاولات اتصال: ${esc(o.tries)}</div>` : ''}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
 
