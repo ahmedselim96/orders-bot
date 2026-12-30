@@ -1,6 +1,20 @@
 import { supabase, esc, toast } from './supabaseClient.js';
 import { customerSearchCard } from './moderator.js';
 
+// كاش بسيط للأرقام (دقيقتين): التنقل بين نقطة/صفقة/الكل والرجوع لفترة اتشافت قبل كده بيبقى فوري،
+// وأي طلبين بنفس البيانات في نفس الوقت بيتبعتوا مرة واحدة
+const RPC_CACHE = new Map();
+const CACHE_MS = 120000;
+function rpcC(name, args) {
+  const key = name + JSON.stringify(args);
+  const hit = RPC_CACHE.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.p;
+  const p = supabase.rpc(name, args).then((r) => { if (r.error) RPC_CACHE.delete(key); return r; });
+  RPC_CACHE.set(key, { at: Date.now(), p });
+  return p;
+}
+export function clearDashCache() { RPC_CACHE.clear(); }
+
 // ---------------------------------------------------------------------
 // فترات جاهزة
 // ---------------------------------------------------------------------
@@ -332,7 +346,7 @@ function pct(v) { return v == null ? '—' : (Number(v) * 100).toFixed(1) + '%';
 async function loadFunnel() {
   const area = document.getElementById('funnel-area');
   if (!area) return;
-  const { data, error } = await supabase.rpc('dashboard_funnel', {
+  const { data, error } = await rpcC('dashboard_funnel', {
     p_workspace: view.workspace.id, p_from: view.from, p_to: view.to, p_project: view.filters.project || null,
   });
   if (error) { area.innerHTML = `<div class="err-box">${esc(error.message)}</div>`; return; }
@@ -369,7 +383,7 @@ async function loadScore() {
 // جدول المنتجات الكامل: نفس أرقام الكروت العامة لكل منتج
 async function productFullTable(area) {
   const args = { p_workspace: view.workspace.id, p_from: view.from, p_to: view.to, p_project: view.filters.project || null };
-  const [{ data, error }, { data: pd }] = await Promise.all([supabase.rpc('product_perf', args), supabase.rpc('product_pnl', args)]);
+  const [{ data, error }, { data: pd }] = await Promise.all([rpcC('product_perf', args), rpcC('product_pnl', args)]);
   if (error) { area.innerHTML = `<div class="err-box">${esc(error.message)}</div>`; return; }
   const pnl = Object.fromEntries((pd || []).map((x) => [x.product, x]));
   const all = (data || []).map((r) => ({ ...r }));
@@ -492,7 +506,9 @@ function wireControls(root) {
     const b = e.target.closest('[data-proj]'); if (!b) return;
     if (b.dataset.proj) view.filters.project = b.dataset.proj; else delete view.filters.project;
     root.querySelectorAll('#project-bar .proj').forEach((x) => x.classList.toggle('chip-on', x === b));
-    await refreshData();
+    const dash = root.querySelector('.dash'); dash?.classList.add('is-loading');
+    await Promise.all([loadKpis(), loadBreakdown(), loadFunnel()]);
+    dash?.classList.remove('is-loading');
   };
 
   root.querySelector('#clear-filters').onclick = async () => {
@@ -535,12 +551,12 @@ function wireSync() {
       const now = (await supabase.rpc('last_syncs', { p_workspace: view.workspace.id })).data?.orders;
       if (now && now !== before) break;
     }
-    await refreshData(); await paintSyncInfo();
+    clearDashCache(); await refreshData(); await paintSyncInfo();
     toast('خلص سحب الأوردرات.'); ob.disabled = false; ob.textContent = t0;
   };
   ab.onclick = async () => {
     ab.disabled = true; const t0 = ab.textContent; ab.textContent = '⏳ بيسحب…';
-    try { const { error } = await supabase.functions.invoke('sync-meta', { body: { workspace_id: view.workspace.id } }); if (error) throw error; await refreshData(); await paintSyncInfo(); toast('خلص سحب صرف الإعلانات.'); }
+    try { const { error } = await supabase.functions.invoke('sync-meta', { body: { workspace_id: view.workspace.id } }); if (error) throw error; clearDashCache(); await refreshData(); await paintSyncInfo(); toast('خلص سحب صرف الإعلانات.'); }
     catch (e) { toast('السحب فشل، جرّب تاني.', true); }
     ab.disabled = false; ab.textContent = t0;
   };
@@ -548,7 +564,23 @@ function wireSync() {
 
 async function refreshData() {
   updateRangeLabel();
+  const dash = document.querySelector('.dash'); dash?.classList.add('is-loading');
   await Promise.all([loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadStock(), loadOptions()]);
+  dash?.classList.remove('is-loading');
+  prefetchProjects();
+}
+
+// بعد ما الصفحة تفتح، نجهّز أرقام المشروعين التانيين في الخلفية عشان الزرار يفتح على طول
+function prefetchProjects() {
+  const base = { ...view.filters }; delete base.project;
+  for (const pr of ['', 'noqta', 'safqa']) {
+    if ((view.filters.project || '') === pr) continue;
+    const f = pr ? { ...base, project: pr } : base;
+    const a = { p_workspace: view.workspace.id, p_from: view.from, p_to: view.to };
+    rpcC('dashboard_kpis', { ...a, p_filters: f });
+    rpcC('dashboard_funnel', { ...a, p_project: pr || null });
+    if (!Object.keys(base).length) { rpcC('product_perf', { ...a, p_project: pr || null }); rpcC('product_pnl', { ...a, p_project: pr || null }); }
+  }
 }
 
 function updateRangeLabel() {
@@ -560,7 +592,7 @@ function updateRangeLabel() {
 async function loadKpis() {
   updateRangeLabel();
   const area = document.getElementById('kpi-area');
-  const { data, error } = await supabase.rpc('dashboard_kpis', {
+  const { data, error } = await rpcC('dashboard_kpis', {
     p_workspace: view.workspace.id, p_from: view.from, p_to: view.to, p_filters: view.filters,
   });
   if (error) { area.innerHTML = `<div class="err-box">${esc(error.message)}</div>`; return; }
@@ -583,7 +615,8 @@ async function loadKpis() {
 // ---- التقسيم ----
 async function loadBreakdown() {
   const area = document.getElementById('bd-area');
-  const { data, error } = await supabase.rpc('dashboard_breakdown', {
+  if (view.dimension === 'product_code' && !Object.entries(view.filters || {}).some(([k, v]) => k !== 'project' && v && v.length)) return productFullTable(area);
+  const { data, error } = await rpcC('dashboard_breakdown', {
     p_workspace: view.workspace.id, p_from: view.from, p_to: view.to,
     p_dimension: view.dimension, p_filters: view.filters,
   });
