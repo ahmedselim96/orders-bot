@@ -364,3 +364,5 @@ body.role-moderator #nav [data-page] { display: none; }
 .kpi-grid .kpi { border-radius: 16px; }
 .sync-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 10px; }
 .ledger-form [hidden] { display: none !important; }
+.project-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.project-bar .chip { font-weight: 700; }

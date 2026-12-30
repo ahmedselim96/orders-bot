@@ -8,6 +8,7 @@ function money(v) {
 const LEDGER_TYPES = [
   ['capital', 'زيادة رأس مال', 'in'],
   ['noqta_in', 'وارد نقطة (تحويل من نقطة)', 'in'],
+  ['safqa_in', 'وارد صفقة (تحويل عمولات)', 'in'],
   ['shopzy_in', 'وارد شوبزي', 'in'],
   ['ad_refund', 'فلوس رجعت من أكونت إعلانات', 'in'],
   ['other_in', 'وارد آخر', 'in'],
@@ -140,6 +141,9 @@ export async function renderTreasury(container, workspace) {
             <label id="lf-acc-wrap" hidden>الأكونت
               <select name="account_key">${(adAccounts || []).map((a) => `<option value="${esc(a.key)}">${esc(a.label)}</option>`).join('')}</select>
             </label>
+            <label id="lf-proj-wrap" hidden><span id="lf-proj-label">المشروع</span>
+              <select name="project" id="lf-proj"></select>
+            </label>
             <label id="lf-qty-wrap" hidden>عدد القطع<input name="qty" type="number" step="1" min="0" /></label>
             <label><span id="lf-fee-label">الرسوم</span><input name="fee" type="number" step="0.01" min="0" value="0" /></label>
             <label>التاريخ<input name="entry_date" type="date" value="${new Date().toISOString().slice(0, 10)}" /></label>
@@ -226,10 +230,11 @@ export function whereCard(d) {
       ${row('📦 بضاعة في المخزن', d.stock, `بالتكلفة: مشتريات ${money(d.purchases)} − تكلفة المتسلّم ${money(d.cogs_delivered)}${Number(d.writeoffs) ? ` − تالف ${money(d.writeoffs)}` : ''}`)}
       ${Number(d.claims) ? row('🧾 مستحقات عند المزوّدين', d.claims, 'مرتجع في الطريق + متسلّم مش محصّل + ناقص (من الجرد)') : ''}
       ${row('🚚 لسه عند نقطة', d.noqta, 'تقديري: صافي المتسلّم والمرتجع − اللي اتحوّل')}
+      ${Number(d.safqa) ? row('🤝 عند صفقة', d.safqa, 'عمولات أوردرات اتسلّمت ولسه صفقة ما حوّلتهاش (سجّل التحويل «وارد صفقة»)') : ''}
       ${Number(d.shopzy) ? row('🏬 تسوية شوبزي', d.shopzy, Number(d.shopzy) < 0 ? 'شوبزي حوّلت أكتر من حساب أوردراتها عندنا بالمبلغ ده (فرق شحن أو رسوم في كشوفهم)' : 'لسه عند شوبزي: صافي أوردراتهم − اللي حوّلوه') : ''}
       ${row('📣 رصيد في أكونتات الإعلانات', d.ads_balance, 'من ميتا مباشرة، وتيك توك = اللي اتشحن − اللي اتصرف')}
       ${row('⚖️ فروقات وتسويات', d.other, 'تسويات شوبزي المقفولة، شحن أوردرات في الطريق، تقريب')}
-      ${row('= المجموع', Number(d.cash)+Number(d.goods_in_transit||0)+Number(d.stock)+Number(d.claims||0)+Number(d.noqta)+Number(d.shopzy||0)+Number(d.ads_balance)+Number(d.other), Math.abs(Number(d.other)) <= 1000 ? '✓ مطابق للمفروض يكون معاكم' : '⚠️ الفرق كبير، راجع الخزنة', true)}
+      ${row('= المجموع', Number(d.cash)+Number(d.goods_in_transit||0)+Number(d.stock)+Number(d.claims||0)+Number(d.noqta)+Number(d.shopzy||0)+Number(d.safqa||0)+Number(d.ads_balance)+Number(d.other), Math.abs(Number(d.other)) <= 1000 ? '✓ مطابق للمفروض يكون معاكم' : '⚠️ الفرق كبير، راجع الخزنة', true)}
     </tbody></table></div>
   </div>`;
 }
@@ -693,6 +698,11 @@ function wireLedgerForm(root, workspace) {
     form.querySelector('#lf-product-wrap').hidden = t !== 'purchase';
     form.querySelector('#lf-qty-wrap').hidden = t !== 'purchase';
     const acc = form.querySelector('#lf-acc-wrap'); if (acc) acc.hidden = !(t === 'ad_topup' || t === 'ad_refund');
+    // المشروع: إيزي أوردر حسب المتجر، والمصروف نقطة / صفقة / مشترك (بيتقسم بنسبة الأوردرات المتسلّمة)
+    const pw = form.querySelector('#lf-proj-wrap'), ps = form.querySelector('#lf-proj');
+    pw.hidden = !(t === 'easyorder' || t === 'expense');
+    if (t === 'easyorder') { form.querySelector('#lf-proj-label').textContent = 'المتجر'; ps.innerHTML = '<option value="noqta">إيزي أوردر نقطة</option><option value="safqa">إيزي أوردر صفقة</option>'; }
+    if (t === 'expense') { form.querySelector('#lf-proj-label').textContent = 'المشروع'; ps.innerHTML = '<option value="noqta">بجملتها نقطة</option><option value="safqa">بجملتها صفقة</option><option value="shared">مشترك (بيتقسم بنسبة الأوردرات المتسلّمة)</option>'; }
     form.querySelector('#lf-fee-label').textContent = t === 'purchase' ? 'نقل / توصيل للمخزن' : 'الرسوم';
   };
   typeSel.onchange = syncFields;
@@ -714,7 +724,7 @@ function wireLedgerForm(root, workspace) {
     const row = {
       workspace_id: workspace.id,
       entry_date: v.entry_date,
-      type: v.type === 'ad_refund' ? 'ad_topup' : (v.type === 'noqta_in' ? 'other_in' : v.type),
+      type: v.type === 'ad_refund' ? 'ad_topup' : (v.type === 'noqta_in' || v.type === 'safqa_in' ? 'other_in' : v.type),
       amount: v.type === 'ad_refund' ? -amount : amount,
       account_key: (v.type === 'ad_topup' || v.type === 'ad_refund') && v.account_key ? v.account_key : null,
       fee: Number(v.fee) || 0,
@@ -723,7 +733,8 @@ function wireLedgerForm(root, workspace) {
       partner_id: (v.type === 'partner_withdrawal' || v.type === 'capital') && v.partner_id ? v.partner_id : null,
       note: v.note || null,
       received: !(v.type === 'purchase' && v.not_received),
-      product_code: v.type === 'noqta_in' ? 'وارد نقطة' : productCode,
+      product_code: v.type === 'noqta_in' ? 'وارد نقطة' : v.type === 'safqa_in' ? 'وارد صفقة' : productCode,
+      project: (v.type === 'easyorder' || v.type === 'expense') ? (v.project || 'noqta') : (v.type === 'safqa_in' ? 'safqa' : null),
       qty: v.type === 'purchase' ? Number(v.qty) : null,
     };
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true;

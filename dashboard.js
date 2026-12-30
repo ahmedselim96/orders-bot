@@ -174,6 +174,11 @@ export async function renderDashboard(container, workspace) {
         <button class="btn btn-ghost btn-sm view-ok" id="sync-ads" type="button">🔄 اسحب صرف الإعلانات دلوقتي</button>
         <span class="muted" id="sync-info" style="font-size:12px"></span>
       </div>
+      <div class="project-bar" id="project-bar">
+        ${[['', 'الكل'], ['noqta', 'بجملتها نقطة'], ['safqa', 'بجملتها صفقة']].map(([k, l]) =>
+          `<button class="chip proj ${(view.filters.project || '') === k ? 'chip-on' : ''}" data-proj="${k}" type="button">${l}</button>`).join('')}
+        <span class="muted" style="font-size:12px">كل مشروع بأوردراته وصرف كامبيناته ومصاريفه — والمصاريف المشتركة بتتقسم بنسبة الأوردرات المتسلّمة</span>
+      </div>
       <div class="filterbar card">
         <div class="presets" id="presets">
           ${PRESETS.map(([k, label]) =>
@@ -483,8 +488,15 @@ function wireControls(root) {
     await refreshData();
   };
 
+  root.querySelector('#project-bar').onclick = async (e) => {
+    const b = e.target.closest('[data-proj]'); if (!b) return;
+    if (b.dataset.proj) view.filters.project = b.dataset.proj; else delete view.filters.project;
+    root.querySelectorAll('#project-bar .proj').forEach((x) => x.classList.toggle('chip-on', x === b));
+    await refreshData();
+  };
+
   root.querySelector('#clear-filters').onclick = async () => {
-    view.filters = {};
+    view.filters = view.filters.project ? { project: view.filters.project } : {};
     renderFilters(root);
     await refreshData();
   };
