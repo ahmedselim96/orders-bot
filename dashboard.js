@@ -177,6 +177,9 @@ export async function renderDashboard(container, workspace) {
     if (view.preset === 'all' && !view.custom) [view.from, view.to] = presetRange('all');
   }
   view.workspace = workspace;
+  // منتجات صفقة (بأسمائها في صفقة): عشان الفلاتر والتنبيهات تعرف أنهي منتج تبع أنهي مشروع
+  const { data: sg } = await supabase.from('product_groups').select('name').eq('workspace_id', workspace.id).eq('project', 'safqa');
+  view.safqaGroups = new Set((sg || []).map((g) => g.name));
   if (!view.from) { const [f, t] = presetRange(view.preset); view.from = f; view.to = t; }
 
   container.innerHTML = `
@@ -446,8 +449,10 @@ const NOQTA_ALERTS = new Set(['noqta_due', 'noqta_missed_payout', 'noqta_fee_hig
   'missing_cost', 'claims_open', 'stock_zero_campaign', 'stock_test', 'foreign_orders', 'foreign_blocked', 'unknown_status', 'unlinked']);
 const PRODUCT_ALERTS = new Set(['cr_low', 'ndr_low', 'product_loss', 'cpp_high', 'campaign_cpo_high']);
 let ALERTS = [];
+const isSafqaName = (n) => (view.safqaGroups && view.safqaGroups.has(n)) || String(n || '').includes('صفقة');
 function alertProject(a) {
-  if (String(a.product || '').includes('صفقة') || String(a.detail || '').includes('صفقة')) return 'safqa';
+  const prod = String(a.product || '').split(' · ')[0];
+  if (isSafqaName(prod) || String(a.detail || '').includes('صفقة') || [...(view.safqaGroups || [])].some((g) => String(a.detail || '').startsWith(g + ':'))) return 'safqa';
   if (NOQTA_ALERTS.has(a.kind) || PRODUCT_ALERTS.has(a.kind)) return 'noqta';
   return '';
 }
@@ -770,7 +775,7 @@ function renderFilters(root) {
   host.innerHTML = FILTER_DEFS.map(([key, label]) => {
     let values = [];
     const pr = view.filters.project || '';
-    const inProj = (name) => !pr || (String(name || '').includes('صفقة') ? pr === 'safqa' : pr === 'noqta');
+    const inProj = (name) => !pr || (isSafqaName(name) ? pr === 'safqa' : pr === 'noqta');
     if (key === 'product_code') values = (opt.product || []).filter((p) => inProj(p.name || p.code)).map((p) => ({ v: p.code, t: p.name || p.code }));
     else if (key === 'source') values = (opt[key] || []).filter((v) => !pr || (v === 'safqa') === (pr === 'safqa')).map((v) => ({ v, t: labelFor(key, v) }));
     else values = (opt[key] || []).map((v) => ({ v, t: labelFor(key, v) }));
