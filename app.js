@@ -51,6 +51,9 @@ const PROVIDERS = [
     ],
     toSecret: (v) => v.token.trim(),
     toSettings: (v) => ({ ad_account_ids: v.ad_accounts.split(/[,،\s]+/).map((s) => s.trim()).filter(Boolean).map((s) => (s.startsWith('act_') ? s : `act_${s}`)) }) },
+  { id: 'safqa', name: 'صفقة', desc: 'سحب أوردرات صفقة وحالاتها وأرباحك منها (قراءة بس). من صفقة ← أدوات صفقة ← ربط الذكاء الاصطناعي ← مفتاح جديد، وانسخ المفتاح هنا.',
+    fields: [{ key: 'token', label: 'مفتاح صفقة', type: 'password', autocomplete: 'off' }],
+    toSecret: (v) => v.token.trim() },
   { id: 'easyorders', name: 'EasyOrders', kind: 'webhook',
     desc: 'تسوية الأوردرات — بنكشف اللي اتعمل في إيزي أوردر وماوصلش نقطة. اعمل الرابط ده وضيفه في EasyOrders ← Webhooks كـ webhook جديد (سيب أي ويبهوك موجود زي ما هو).' },
   { id: 'telegram', name: 'إنذارات تليجرام', kind: 'telegram',
@@ -400,6 +403,15 @@ async function saveIntegration(e, provider, existing) {
       toast('اتحفظ — جاري أول مزامنة لنقطة، استنى لحظات...');
       try { await supabase.functions.invoke('sync-noqta', { body: { integration_id: row.id } }); toast('خلصت مزامنة نقطة.'); }
       catch (_e) { toast('هتشتغل المزامنة تلقائي خلال ساعة.', true); }
+      await renderIntegrations(); return;
+    }
+    if (provider.id === 'safqa' && filledSecret) {
+      toast('اتحفظ — بنجرّب الربط مع صفقة...');
+      try {
+        const { data } = await supabase.functions.invoke('sync-safqa', { body: { integration_id: row.id } });
+        const o = data?.out?.[0] || {};
+        if (o.error) toast('صفقة: ' + o.error, true); else toast('اتربطت صفقة ✓');
+      } catch (_e) { toast('ماقدرناش نوصل لصفقة دلوقتي — جرّب تاني بعد شوية.', true); }
       await renderIntegrations(); return;
     }
     if (provider.id === 'meta') {
