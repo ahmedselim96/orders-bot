@@ -232,7 +232,7 @@ export async function renderDashboard(container, workspace) {
         <div class="table-wrap" id="score-area"><div class="loading">…</div></div>
       </div>
 
-      <div class="card breakdown" id="tax-card">
+      <div class="card breakdown noqta-only" id="tax-card">
         <div class="bd-head"><h2>🧾 الضرايب (النظام المبسط)</h2></div>
         <div id="tax-area"><div class="loading">…</div></div>
       </div>
@@ -704,7 +704,7 @@ async function loadBreakdown() {
 async function loadTax() {
   const area = document.getElementById('tax-area');
   if (!area) return;
-  const { data: d, error } = await rpcC('tax_estimate', { p_workspace: view.workspace.id, p_from: view.from, p_to: view.to, p_project: view.filters.project || null });
+  const { data: d, error } = await rpcC('tax_estimate', { p_workspace: view.workspace.id, p_from: view.from, p_to: view.to });
   if (error || !d) { area.innerHTML = `<div class="err-box">${esc(error?.message || 'مفيش بيانات')}</div>`; return; }
   const pct = d.rate == null ? 'فوق 20 مليون (النظام العادي)' : `${(Number(d.rate) * 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
   const box = (label, v, sub, cls = '') => `<div class="kpi ${cls}"><div class="kpi-label">${label}</div><div class="kpi-value">${fmt(v, 'money')}</div>${sub ? `<div class="muted" style="font-size:12px;margin-top:4px">${sub}</div>` : ''}</div>`;
@@ -722,7 +722,7 @@ async function loadTax() {
       ${box('ضريبة الدخل في السنة', d.annual_income_tax, '')}
       ${box('القيمة المضافة في السنة (حد أقصى)', d.annual_vat_out, 'من غير خصم فواتير المشتريات', 'kpi-bad')}
     </div>
-    <p class="note muted" style="font-size:12.5px;margin:10px 0 0">الشريحة بتتحدد بمبيعات السنة كلها، والنسبة بتتطبق على كل المبيعات. الشرايح: أقل من 500 ألف 0.4% · لحد 2 مليون 0.5% · لحد 3 مليون 0.75% · لحد 10 مليون 1% · لحد 20 مليون 1.5%. صفقة: محسوب عمولتنا بس، والمحاسب يأكد. الأرقام تقديرية للتخطيط، والمحاسب هو اللي يحسب الإقرار.</p>`;
+    <p class="note muted" style="font-size:12.5px;margin:10px 0 0">الشريحة بتتحدد بمبيعات السنة كلها، والنسبة بتتطبق على كل المبيعات. الشرايح: أقل من 500 ألف 0.4% · لحد 2 مليون 0.5% · لحد 3 مليون 0.75% · لحد 10 مليون 1% · لحد 20 مليون 1.5%. صفقة مش داخلة في الحسبة دي. الأرقام تقديرية للتخطيط، والمحاسب هو اللي يحسب الإقرار.</p>`;
 }
 
 async function loadSafqaMoney() {
