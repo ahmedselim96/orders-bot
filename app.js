@@ -564,6 +564,11 @@ function renderNav() {
 }
 
 async function route() {
+  if (!state._safqaBack && new URLSearchParams(window.location.search).get('safqa') === 'connected') {
+    state._safqaBack = true; state.page = 'integrations';
+    try { history.replaceState(null, '', window.location.pathname); } catch (_e) {}
+    setTimeout(() => toast('اتربطت صفقة ✓ — التحديثات هتوصل أول ما حالة أي أوردر تتغيّر.'), 800);
+  }
   if (!state.user) return renderAuth();
   logoutBtn.classList.remove('hidden');
   if (state.platformAdminFor !== state.user.id) {
