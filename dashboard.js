@@ -232,6 +232,11 @@ export async function renderDashboard(container, workspace) {
         <div class="table-wrap" id="score-area"><div class="loading">…</div></div>
       </div>
 
+      <div class="card breakdown" id="tax-card">
+        <div class="bd-head"><h2>🧾 الضرايب (النظام المبسط)</h2></div>
+        <div id="tax-area"><div class="loading">…</div></div>
+      </div>
+
       <div class="card breakdown safqa-only" id="safqa-card">
         <div class="bd-head"><h2>🤝 فلوس صفقة</h2></div>
         <div id="safqa-money"><div class="loading">…</div></div>
@@ -263,7 +268,7 @@ export async function renderDashboard(container, workspace) {
   wireControls(container);
   wireSync();
   customerSearchCard(document.getElementById('cust-search'), view.workspace);
-  await Promise.all([loadAlerts(), loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadStock(), loadReconciliation(), loadOptions(), loadFees(), loadSafqaMoney()]);
+  await Promise.all([loadAlerts(), loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadStock(), loadReconciliation(), loadOptions(), loadFees(), loadSafqaMoney(), loadTax()]);
 }
 
 // ---- تسوية EasyOrders (أوردرات ماوصلتش نقطة) ----
@@ -536,7 +541,7 @@ function wireControls(root) {
     const dash = root.querySelector('.dash'); dash?.classList.add('is-loading');
     if (dash) dash.dataset.project = view.filters.project || '';
     paintAlerts(); renderFilters(root);
-    await Promise.all([loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadSafqaMoney()]);
+    await Promise.all([loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadSafqaMoney(), loadTax()]);
     dash?.classList.remove('is-loading');
   };
 
@@ -594,7 +599,7 @@ function wireSync() {
 async function refreshData() {
   updateRangeLabel();
   const dash = document.querySelector('.dash'); dash?.classList.add('is-loading');
-  await Promise.all([loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadStock(), loadOptions(), loadSafqaMoney()]);
+  await Promise.all([loadKpis(), loadBreakdown(), loadFunnel(), loadScore(), loadStock(), loadOptions(), loadSafqaMoney(), loadTax()]);
   dash?.classList.remove('is-loading');
   prefetchProjects();
 }
@@ -696,6 +701,30 @@ async function loadBreakdown() {
 }
 
 // ---- فلوس نقطة وشركة الشحن ----
+async function loadTax() {
+  const area = document.getElementById('tax-area');
+  if (!area) return;
+  const { data: d, error } = await rpcC('tax_estimate', { p_workspace: view.workspace.id, p_from: view.from, p_to: view.to, p_project: view.filters.project || null });
+  if (error || !d) { area.innerHTML = `<div class="err-box">${esc(error?.message || 'مفيش بيانات')}</div>`; return; }
+  const pct = d.rate == null ? 'فوق 20 مليون (النظام العادي)' : `${(Number(d.rate) * 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
+  const box = (label, v, sub, cls = '') => `<div class="kpi ${cls}"><div class="kpi-label">${label}</div><div class="kpi-value">${fmt(v, 'money')}</div>${sub ? `<div class="muted" style="font-size:12px;margin-top:4px">${sub}</div>` : ''}</div>`;
+  area.innerHTML = `
+    <div class="kpi-grid">
+      ${box('المبيعات في الفترة', d.period_sales, 'إجمالي الأوردرات المتسلّمة')}
+      ${box(`ضريبة الدخل المبسطة (${pct})`, d.income_tax, 'نسبة من المبيعات، مش من الربح')}
+      ${box('المساهمة التكافلية (0.25%)', d.takaful, 'يتأكد من المحاسب لو بتتطبق علينا')}
+      ${box('القيمة المضافة على المبيعات (14%)', d.vat_out, 'الحد الأقصى. بيقل بضريبة فواتير المشتريات والشحن', 'kpi-bad')}
+    </div>
+    <h3 class="group-title" style="margin-top:14px">📅 على السنة</h3>
+    <div class="kpi-grid">
+      ${box('المبيعات المتوقعة في السنة', d.annual_est, `على مبيعات آخر 30 يوم مقفولين (${fmt(d.last30_sales, 'money')})`)}
+      <div class="kpi"><div class="kpi-label">الشريحة</div><div class="kpi-value">${pct}</div></div>
+      ${box('ضريبة الدخل في السنة', d.annual_income_tax, '')}
+      ${box('القيمة المضافة في السنة (حد أقصى)', d.annual_vat_out, 'من غير خصم فواتير المشتريات', 'kpi-bad')}
+    </div>
+    <p class="note muted" style="font-size:12.5px;margin:10px 0 0">الشريحة بتتحدد بمبيعات السنة كلها، والنسبة بتتطبق على كل المبيعات. الشرايح: أقل من 500 ألف 0.4% · لحد 2 مليون 0.5% · لحد 3 مليون 0.75% · لحد 10 مليون 1% · لحد 20 مليون 1.5%. صفقة: محسوب عمولتنا بس، والمحاسب يأكد. الأرقام تقديرية للتخطيط، والمحاسب هو اللي يحسب الإقرار.</p>`;
+}
+
 async function loadSafqaMoney() {
   const area = document.getElementById('safqa-money');
   if (!area || view.filters.project !== 'safqa') return;
