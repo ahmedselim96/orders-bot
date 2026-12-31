@@ -453,6 +453,7 @@ const isSafqaName = (n) => (view.safqaGroups && view.safqaGroups.has(n)) || Stri
 function alertProject(a) {
   const prod = String(a.product || '').split(' · ')[0];
   if (isSafqaName(prod) || String(a.detail || '').includes('صفقة') || [...(view.safqaGroups || [])].some((g) => String(a.detail || '').startsWith(g + ':'))) return 'safqa';
+  if (a.kind === 'eo_balance_low') return String(a.product || '').includes('نقطة') ? 'noqta' : 'safqa';
   if (NOQTA_ALERTS.has(a.kind) || PRODUCT_ALERTS.has(a.kind)) return 'noqta';
   return '';
 }

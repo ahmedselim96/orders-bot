@@ -37,7 +37,7 @@ let partnersCache = [];
 export async function renderTreasury(container, workspace) {
   container.innerHTML = `<section class="dash"><div class="loading">جاري تحميل الخزنة…</div></section>`;
 
-  const [bal, wallet, partners, profits, where, adb, npl, eob] = await Promise.all([
+  const [bal, wallet, partners, profits, where, adb, npl, eob, eobS] = await Promise.all([
     supabase.rpc('treasury_balances', { p_workspace: workspace.id }),
     supabase.rpc('wallet_summary', { p_workspace: workspace.id }),
     supabase.rpc('partner_shares', { p_workspace: workspace.id }),
@@ -45,7 +45,8 @@ export async function renderTreasury(container, workspace) {
     supabase.rpc('profit_whereabouts', { p_workspace: workspace.id }),
     supabase.rpc('ad_balances', { p_workspace: workspace.id }),
     supabase.rpc('noqta_pipeline', { p_workspace: workspace.id }),
-    supabase.rpc('easyorders_balance', { p_workspace: workspace.id }),
+    supabase.rpc('easyorders_balance', { p_workspace: workspace.id, p_store: 'noqta' }),
+    supabase.rpc('easyorders_balance', { p_workspace: workspace.id, p_store: 'safqa' }),
   ]);
 
   if (bal.error) {
@@ -110,7 +111,8 @@ export async function renderTreasury(container, workspace) {
       ${noqtaCard(npl.data)}
       ${where.data ? whereCard(where.data) : ''}
       ${adsCard(adb.data)}
-      ${eoCard(eob.data)}
+      ${eoCard(eob.data, 'noqta')}
+      ${eoCard(eobS.data, 'safqa')}
 
       ${(transit || []).length ? transitCard(transit) : ''}
 
@@ -190,15 +192,17 @@ export async function renderTreasury(container, workspace) {
     </section>`;
 
   wireLedgerForm(container, workspace);
-  const eoForm = container.querySelector('#eo-form');
-  if (eoForm) eoForm.onsubmit = async (e) => {
-    e.preventDefault();
-    const usd = Number(new FormData(eoForm).get('usd'));
-    const { error } = await supabase.rpc('set_easyorders_balance', { p_workspace: workspace.id, p_usd: usd });
-    if (error) return toast(arabicError(error), true);
-    toast('اتحدّث رصيد إيزي أوردر.');
-    renderTreasury(container, workspace);
-  };
+  container.querySelectorAll('.eo-form').forEach((eoForm) => {
+    eoForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const usd = Number(new FormData(eoForm).get('usd'));
+      const store = eoForm.dataset.store;
+      const { error } = await supabase.rpc('set_easyorders_balance', { p_workspace: workspace.id, p_usd: usd, p_store: store });
+      if (error) return toast(arabicError(error), true);
+      toast(`اتحدّث رصيد إيزي أوردر ${store === 'safqa' ? 'صفقة' : 'نقطة'}.`);
+      renderTreasury(container, workspace);
+    };
+  });
   wireClaims(container, workspace);
   container.querySelectorAll('.transit-arrived').forEach((b) => {
     b.onclick = async () => {
@@ -263,11 +267,12 @@ export function noqtaCard(d) {
 }
 
 // رصيد إيزي أوردر (تقديري) + تحديثه
-function eoCard(d) {
+function eoCard(d, store) {
   const est = d ? Number(d.est_usd) : null;
   const cls = est == null ? '' : est <= 0.5 ? 'kpi-bad' : est < 2 ? 'kpi-bad' : 'kpi-good';
-  return `<div class="card breakdown" id="eo-card">
-    <div class="bd-head"><h2>🛒 رصيد إيزي أوردر</h2></div>
+  const nm = store === 'safqa' ? 'صفقة' : 'نقطة';
+  return `<div class="card breakdown" id="eo-card-${store}">
+    <div class="bd-head"><h2>🛒 رصيد إيزي أوردر ${nm}</h2></div>
     ${d ? `<div class="kpi-grid">
       <div class="kpi ${cls}"><div class="kpi-label">الرصيد التقديري دلوقتي</div><div class="kpi-value">$${est.toFixed(2)}</div>
         <div class="muted" style="font-size:12px;margin-top:4px">≈ ${Math.max(0, Math.floor(est / Number(d.per_order)))} أوردر · بيكفي ${d.days_left ?? '—'} يوم</div></div>
@@ -275,9 +280,9 @@ function eoCard(d) {
         <div class="muted" style="font-size:12px;margin-top:4px">0.04$ على كل أوردر (متوسط آخر 7 أيام)</div></div>
     </div>
     <p class="muted" style="margin:10px 0 0;font-size:12px">آخر رصيد كتبته: $${Number(d.anchor_usd).toFixed(2)} يوم ${esc(String(d.anchor_at).slice(0, 10))} — من وقتها ${d.orders_since} أوردر (−$${Number(d.used_usd).toFixed(2)})${Number(d.topups_usd) ? ` وشحنات +$${Number(d.topups_usd).toFixed(2)}` : ''}. التنبيه بيظهر تحت 2$.</p>`
-    : '<p class="muted" style="margin:0">اكتب رصيدك الحالي في إيزي أوردر، والسيستم هيحسب الاستهلاك وينبّهك قبل ما يخلص.</p>'}
-    <form id="eo-form" class="row" style="gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap">
-      <label class="muted" style="font-size:13px">الرصيد اللي ظاهر في إيزي أوردر دلوقتي ($)</label>
+    : `<p class="muted" style="margin:0">اكتب رصيد متجر ${nm} الحالي في إيزي أوردر، والسيستم هيحسب الاستهلاك (0.04$ على كل أوردر ${nm}) وينبّهك قبل ما يخلص. شحنات المتجر ده سجّلها في الخزنة «مصاريف إيزي أوردر» واختار «إيزي أوردر ${nm}».</p>`}
+    <form class="row eo-form" data-store="${store}" style="gap:8px;margin-top:12px;align-items:center;flex-wrap:wrap">
+      <label class="muted" style="font-size:13px">الرصيد اللي ظاهر في متجر ${nm} على إيزي أوردر دلوقتي ($)</label>
       <input name="usd" type="number" step="0.001" min="0" required style="max-width:140px" />
       <button class="btn" type="submit">تحديث</button>
     </form>
