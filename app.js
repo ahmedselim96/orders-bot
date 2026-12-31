@@ -48,6 +48,8 @@ const PROVIDERS = [
   { id: 'safqa', name: 'صفقة', desc: 'سحب أوردرات صفقة وحالاتها وأرباحك منها (قراءة بس). من صفقة ← أدوات صفقة ← ربط الذكاء الاصطناعي ← مفتاح جديد، وانسخ المفتاح هنا.',
     fields: [{ key: 'token', label: 'مفتاح صفقة', type: 'password', autocomplete: 'off' }],
     toSecret: (v) => v.token.trim() },
+  { id: 'safqa_public', name: 'صفقة — تحديثات لحظية', kind: 'safqapub',
+    desc: 'صفقة بتبعت لنا كل تغيير في حالة الأوردر أول بأول، ومعاه اسم العميل ورقمه كامل وسبب الإلغاء أو المرتجع، وكمان أسعار الشحن. ده إضافة على ربط صفقة اللي فوق، مش بديل.' },
   { id: 'easyorders', name: 'EasyOrders', kind: 'webhook',
     desc: 'تسوية الأوردرات — بنكشف اللي اتعمل في إيزي أوردر وماوصلش نقطة. اعمل الرابط ده وضيفه في EasyOrders ← Webhooks كـ webhook جديد (سيب أي ويبهوك موجود زي ما هو).' },
   { id: 'telegram', name: 'إنذارات تليجرام', kind: 'telegram',
@@ -228,6 +230,7 @@ async function renderIntegrations() {
     if (p.disabled) continue;
     if (p.kind === 'webhook') { wireWebhookCard(p, byProvider[p.id]); continue; }
     if (p.kind === 'telegram') { wireTelegramCard(p, byProvider[p.id]); continue; }
+    if (p.kind === 'safqapub') { wireSafqaPubCard(p, byProvider[p.id]); continue; }
     document.getElementById(`form-${p.id}`).onsubmit = (e) => saveIntegration(e, p, byProvider[p.id]);
     const del = document.getElementById(`del-${p.id}`);
     if (del) del.onclick = () => deleteIntegration(p, byProvider[p.id]);
@@ -346,7 +349,58 @@ function wireTelegramCard(p, row) {
   if (del) del.onclick = () => deleteIntegration(p, row);
 }
 
+// --- صفقة: Public API (ويب هوك الحالات + المفتاح + أسعار الشحن) ---
+function safqaPubConnectUrl(token) {
+  const hook = (k) => `${SUPABASE_URL}/functions/v1/safqa-hook?t=${token}&k=${k}`;
+  const q = new URLSearchParams({ name: 'وفرها', redirectUrl: hook('done'), productHook: hook('product'), orderHook: hook('order'), callbackAPI: hook('callback') });
+  return `https://aff.safka-eg.com/intergations/apiSafkaKeys/connect?${q.toString()}`;
+}
+
+function safqaPubCard(p, row) {
+  const s = row?.settings || {};
+  const linked = !!row?.secret_id;
+  const badge = linked ? `<span class="badge badge-ok">شغّال</span>` : row ? `<span class="badge badge-wait">مستني الموافقة من صفقة</span>` : `<span class="badge badge-off">مش مربوط</span>`;
+  return `
+    <article class="card provider">
+      <div class="provider-head"><h2>${esc(p.name)}</h2>${badge}</div>
+      <p class="muted">${esc(p.desc)}</p>
+      ${linked ? `<dl class="meta">
+        <div><dt>اتربط</dt><dd>${formatDate(s.key_at)}</dd></div>
+        <div><dt>آخر تحديث وصل</dt><dd>${s.last_hook_at ? formatDate(s.last_hook_at) : 'لسه — هيوصل أول ما حالة أوردر تتغيّر'}</dd></div>
+        <div><dt>تحديثات وصلت</dt><dd>${Number(s.hooks || 0)}</dd></div>
+        <div><dt>أسعار الشحن</dt><dd>${s.prices_at ? 'اتسحبت ' + formatDate(s.prices_at) : 'لسه'}</dd></div>
+        ${row.last_error ? `<div class="err"><dt>آخر خطأ</dt><dd>${esc(row.last_error)}</dd></div>` : ''}</dl>` : `
+      <ol class="muted" style="font-size:13px;margin:6px 0 10px;padding-inline-start:18px;line-height:1.9">
+        <li>دوس «اربط صفقة» — هتفتح صفحة صفقة (لازم تكون عامل دخول على صفقة في نفس المتصفح).</li>
+        <li>دوس «السماح». المفتاح بيوصل لنا لوحده ويتحفظ متشفر — مش هتنسخ حاجة.</li>
+        <li>ارجع هنا واعمل ريفريش.</li>
+      </ol>`}
+      <div class="row">
+        <button class="btn ${linked ? 'btn-ghost' : 'btn-primary'}" type="button" id="sp-connect">${linked ? 'إعادة الربط' : 'اربط صفقة'}</button>
+        ${linked ? `<button class="btn btn-ghost" type="button" id="sp-refresh">تحديث</button>` : ''}
+        ${row ? `<button class="btn btn-danger" type="button" id="del-safqa_public">فصل</button>` : ''}
+      </div>
+    </article>`;
+}
+
+function wireSafqaPubCard(p, row) {
+  const ws = state.currentWs;
+  const c = document.getElementById('sp-connect');
+  if (c) c.onclick = async () => {
+    const win = window.open('about:blank', '_blank');
+    const { data, error } = await supabase.rpc('safqa_public_connect', { p_workspace: ws.id });
+    if (error || !data?.token) { if (win) win.close(); return toast(arabicError(error || new Error('مفيش توكن')), true); }
+    const url = safqaPubConnectUrl(data.token);
+    if (win) win.location.href = url; else window.location.href = url;
+  };
+  const r = document.getElementById('sp-refresh');
+  if (r) r.onclick = () => renderIntegrations();
+  const del = document.getElementById('del-safqa_public');
+  if (del) del.onclick = () => deleteIntegration(p, row);
+}
+
 function providerCard(p, row) {
+  if (p.kind === 'safqapub') return safqaPubCard(p, row);
   if (p.kind === 'webhook') return webhookCard(p, row);
   if (p.kind === 'telegram') return telegramCard(p, row);
   const status = row ? STATUS_LABELS[row.status] : null;
