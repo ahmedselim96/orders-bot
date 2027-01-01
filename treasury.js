@@ -184,7 +184,6 @@ export async function renderTreasury(container, workspace) {
           <div class="lf-grid">
             <label>شريك جديد<input name="name" type="text" maxlength="60" placeholder="الاسم" required /></label>
             <label>تاريخ الدخول<input name="join_date" type="date" value="${new Date().toISOString().slice(0, 10)}" /></label>
-            <label>النسبة<input name="weight" type="number" step="0.1" min="0.1" value="1" /></label>
           </div>
           <button class="btn btn-ghost" type="submit">إضافة شريك</button>
         </form>
@@ -489,7 +488,7 @@ function wireIssue(root, workspace, prods) {
 export function partnersTable(pp) {
   const sum = (k) => pp.reduce((a, p) => a + Number(p[k] || 0), 0);
   const cls = (v) => (Number(v) < 0 ? 'neg' : 'pos');
-  return `<p class="muted" style="margin:0 0 10px">الربح الصافي = ربح الأوردرات المتسلّمة − صرف الإعلانات − مصاريف التشغيل، وربح كل يوم بيتقسم على الشركاء اللي كانوا موجودين فيه حسب نسبة كل واحد.</p>
+  return `<p class="muted" style="margin:0 0 10px">الربح الصافي = ربح الأوردرات المتسلّمة − صرف الإعلانات − مصاريف التشغيل. ربح كل يوم بيتقسم بنسبة رصيد كل شريك (رأس ماله + الأرباح اللي سايبها − سحوباته)، فاللي يسحب نسبته تقل من اليوم اللي بعده، واللي يسيب فلوسه نسبته تزيد.</p>
     <div class="table-wrap"><table>
     <thead><tr><th>الشريك</th><th>النسبة الحالية</th><th>رأس المال</th><th>نصيبه من الربح</th><th>سحوباته</th><th>الرصيد</th><th>الرصيد المتوقع</th></tr></thead>
     <tbody>${pp.map((p) => `<tr>
@@ -503,7 +502,7 @@ export function partnersTable(pp) {
       <tr><td class="k">الإجمالي</td><td></td><td><b>${money(sum('capital_in'))}</b></td><td><b>${money(sum('profit_share'))}</b></td>
       <td><b>${money(sum('withdrawals'))}</b></td><td><b>${money(sum('balance'))}</b></td><td><b>${money(sum('expected_balance'))}</b></td></tr>
     </tbody></table></div>
-    <p class="muted" style="margin:10px 0 0;font-size:12px">الرصيد = رأس المال + نصيبه من الربح − سحوباته. "المتوقع" بيضيف نصيبه من المكسب المتوقع للأوردرات اللي لسه مفتوحة (بالفوركاست).</p>`;
+    <p class="muted" style="margin:10px 0 0;font-size:12px">الرصيد = رأس المال + نصيبه من الربح − سحوباته. النسبة الحالية = رصيده ÷ إجمالي أرصدة الشركاء. سحب الشريك بيتسجّل في الخزنة كـ «سحب شريك» باسمه. "المتوقع" بيضيف نصيبه من المكسب المتوقع للأوردرات اللي لسه مفتوحة (بالفوركاست).</p>`;
 }
 
 // ---------------------------------------------------------------------
