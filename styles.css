@@ -369,3 +369,4 @@ body.role-moderator #nav [data-page] { display: none; }
 .dash.is-loading #kpi-area, .dash.is-loading #bd-area, .dash.is-loading #funnel-area, .dash.is-loading #score-area { opacity: .5; transition: opacity .15s; pointer-events: none; }
 .dash[data-project="safqa"] .noqta-only { display: none !important; }
 .dash:not([data-project="safqa"]) .safqa-only { display: none !important; }
+.daterange .dr-f{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted,#9aa)}

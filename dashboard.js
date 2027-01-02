@@ -205,9 +205,9 @@ export async function renderDashboard(container, workspace) {
           <button class="chip chip-clear" id="clear-filters">مسح الفلاتر</button>
         </div>
         <div class="daterange" id="daterange" ${view.custom ? '' : 'hidden'}>
-          <input type="date" class="view-ok" id="from" value="${view.from}" />
-          <span>→</span>
-          <input type="date" class="view-ok" id="to" value="${view.to}" />
+          <label class="dr-f">من<input type="date" class="view-ok" id="from" value="${view.from}" /></label>
+          <span>←</span>
+          <label class="dr-f">لحد<input type="date" class="view-ok" id="to" value="${view.to}" /></label>
           <button class="btn btn-primary btn-sm view-ok" id="apply-range">تطبيق</button>
         </div>
         <div class="filters" id="filters"></div>
@@ -516,6 +516,7 @@ function wireControls(root) {
     const key = btn.dataset.preset;
     if (key === '__custom') {
       view.custom = true;
+      root.querySelector('#from').value = view.from; root.querySelector('#to').value = view.to;
       root.querySelector('#daterange').hidden = false;
     } else {
       view.custom = false;
@@ -531,8 +532,10 @@ function wireControls(root) {
   root.querySelector('#apply-range').onclick = async () => {
     const f = root.querySelector('#from').value, t = root.querySelector('#to').value;
     if (!f || !t) return toast('اختار الفترة', true);
-    if (f > t) return toast('تاريخ البداية بعد النهاية', true);
-    view.from = f; view.to = t;
+    // لو اتكتبوا بالعكس نعدلهم بدل ما نرفض
+    const [a, b] = f <= t ? [f, t] : [t, f];
+    root.querySelector('#from').value = a; root.querySelector('#to').value = b;
+    view.from = a; view.to = b;
     await refreshData();
   };
 
