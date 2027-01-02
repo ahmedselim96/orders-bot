@@ -708,7 +708,7 @@ function wireLedgerForm(root, workspace) {
     pw.hidden = !(t === 'easyorder' || t === 'expense' || t === 'salary');
     if (t === 'easyorder') { form.querySelector('#lf-proj-label').textContent = 'المتجر'; ps.innerHTML = '<option value="noqta">إيزي أوردر نقطة</option><option value="safqa">إيزي أوردر صفقة</option>'; }
     if (t === 'expense' || t === 'salary') { form.querySelector('#lf-proj-label').textContent = 'المشروع'; ps.innerHTML = '<option value="noqta">بجملتها نقطة</option><option value="safqa">بجملتها صفقة</option><option value="shared">مشترك (بيتقسم بنسبة الأوردرات المتسلّمة)</option>'; }
-    form.querySelector('#lf-fee-label').textContent = t === 'purchase' ? 'نقل / توصيل للمخزن' : 'الرسوم';
+    form.querySelector('#lf-fee-label').textContent = t === 'purchase' ? 'نقل / توصيل للمخزن' : (['capital','shopzy_in','other_in','noqta_in','safqa_in','ad_refund'].includes(t) ? 'الرسوم' : 'رسوم تانية (إنستاباي بتتضاف لوحدها)');
   };
   typeSel.onchange = syncFields;
   syncFields();
