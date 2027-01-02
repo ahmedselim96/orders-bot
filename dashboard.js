@@ -422,7 +422,7 @@ async function productFullTable(area) {
   const nc = (v) => `<td class="${Number(v) < 0 ? 'neg' : 'pos'}"><b>${m(v)}</b></td>`;
   const line = (r, total) => `
     <tr${total ? ' style="font-weight:700;border-top:2px solid var(--border, #ddd)"' : ''}>
-      <td class="k">${esc(total ? 'الإجمالي' : r.product)}</td>
+      <td class="k">${esc(total ? 'الإجمالي' : pName(r.product))}</td>
       <td>${fmt(r.orders)}</td><td>${fmt(r.confirmed)}</td><td>${fmt(r.open_orders)}</td><td>${fmt(r.delivered)}</td><td>${fmt(r.returned)}</td>
       <td>${pct(r.cr)}</td><td>${pct(r.dr)}</td><td>${pct(r.ndr)}</td><td>${pct(r.forecast_ndr)}</td>
       <td>${m(r.profit_delivered)}</td><td>${m(r.forecast_profit_delivered)}</td><td>${m(r.return_loss)}</td><td>${m(r.ads)}</td>
@@ -455,6 +455,8 @@ const NOQTA_ALERTS = new Set(['noqta_due', 'noqta_missed_payout', 'noqta_fee_hig
 const PRODUCT_ALERTS = new Set(['cr_low', 'ndr_low', 'product_loss', 'cpp_high', 'campaign_cpo_high']);
 let ALERTS = [];
 const isSafqaName = (n) => (view.safqaGroups && view.safqaGroups.has(n)) || String(n || '').includes('صفقة');
+// اسم المنتج في الجداول: منتجات صفقة عليها «(صفقة)»
+const pName = (n) => (n && isSafqaName(n) && !String(n).includes('صفقة') ? `${n} (صفقة)` : n);
 function alertProject(a) {
   const prod = String(a.product || '').split(' · ')[0];
   if (isSafqaName(prod) || String(a.detail || '').includes('صفقة') || [...(view.safqaGroups || [])].some((g) => String(a.detail || '').startsWith(g + ':'))) return 'safqa';
@@ -680,7 +682,7 @@ async function loadBreakdown() {
         <tbody>
           ${data.map((r) => `
             <tr>
-              <td class="k">${esc(label(r.key) || '(فاضي)')}</td>
+              <td class="k">${esc(pName(label(r.key)) || '(فاضي)')}</td>
               <td>${fmt(r.orders)}</td>
               <td>${fmt(r.confirmed)}</td>
               <td>${fmt(r.delivered)}</td>
