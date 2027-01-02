@@ -18,6 +18,7 @@ const LEDGER_TYPES = [
   ['ad_topup', 'شحن حساب إعلاني', 'out'],
   ['easyorder', 'مصاريف إيزي أوردر', 'out'],
   ['partner_withdrawal', 'سحب شريك', 'out'],
+  ['salary', 'مرتبات وعمولات', 'out'],
   ['expense', 'مصروف آخر', 'out'],
   ['transfer', 'تحويل بين البنك والمحفظة', 'xfer'],
 ];
@@ -678,7 +679,7 @@ function entriesTable(entries, partners) {
     <tbody>${entries.map((e) => `
       <tr>
         <td>${esc(e.entry_date)}</td>
-        <td class="k">${esc(e.type === 'ad_topup' && Number(e.amount) < 0 ? 'فلوس رجعت من أكونت إعلانات' : (TYPE_LABEL[e.type] || e.type))}${e.partner_id ? ' — ' + esc(pname(e.partner_id)) : ''}</td>
+        <td class="k">${esc(e.type === 'ad_topup' && Number(e.amount) < 0 ? 'فلوس رجعت من أكونت إعلانات' : (e.type === 'expense' && e.product_code === 'مرتبات' ? 'مرتبات وعمولات' : (TYPE_LABEL[e.type] || e.type)))}${e.partner_id ? ' — ' + esc(pname(e.partner_id)) : ''}</td>
         <td>${money(e.amount)}</td>
         <td>${e.fee ? money(e.fee) : '—'}</td>
         <td>${e.type === 'transfer' ? `${HOLDER_LABEL[e.holder] || '?'} ← ${HOLDER_LABEL[e.to_holder] || '?'}` : (HOLDER_LABEL[e.holder] || '—')}</td>
@@ -704,9 +705,9 @@ function wireLedgerForm(root, workspace) {
     const acc = form.querySelector('#lf-acc-wrap'); if (acc) acc.hidden = !(t === 'ad_topup' || t === 'ad_refund');
     // المشروع: إيزي أوردر حسب المتجر، والمصروف نقطة / صفقة / مشترك (بيتقسم بنسبة الأوردرات المتسلّمة)
     const pw = form.querySelector('#lf-proj-wrap'), ps = form.querySelector('#lf-proj');
-    pw.hidden = !(t === 'easyorder' || t === 'expense');
+    pw.hidden = !(t === 'easyorder' || t === 'expense' || t === 'salary');
     if (t === 'easyorder') { form.querySelector('#lf-proj-label').textContent = 'المتجر'; ps.innerHTML = '<option value="noqta">إيزي أوردر نقطة</option><option value="safqa">إيزي أوردر صفقة</option>'; }
-    if (t === 'expense') { form.querySelector('#lf-proj-label').textContent = 'المشروع'; ps.innerHTML = '<option value="noqta">بجملتها نقطة</option><option value="safqa">بجملتها صفقة</option><option value="shared">مشترك (بيتقسم بنسبة الأوردرات المتسلّمة)</option>'; }
+    if (t === 'expense' || t === 'salary') { form.querySelector('#lf-proj-label').textContent = 'المشروع'; ps.innerHTML = '<option value="noqta">بجملتها نقطة</option><option value="safqa">بجملتها صفقة</option><option value="shared">مشترك (بيتقسم بنسبة الأوردرات المتسلّمة)</option>'; }
     form.querySelector('#lf-fee-label').textContent = t === 'purchase' ? 'نقل / توصيل للمخزن' : 'الرسوم';
   };
   typeSel.onchange = syncFields;
@@ -728,7 +729,7 @@ function wireLedgerForm(root, workspace) {
     const row = {
       workspace_id: workspace.id,
       entry_date: v.entry_date,
-      type: v.type === 'ad_refund' ? 'ad_topup' : (v.type === 'noqta_in' || v.type === 'safqa_in' ? 'other_in' : v.type),
+      type: v.type === 'ad_refund' ? 'ad_topup' : (v.type === 'noqta_in' || v.type === 'safqa_in' ? 'other_in' : (v.type === 'salary' ? 'expense' : v.type)),
       amount: v.type === 'ad_refund' ? -amount : amount,
       account_key: (v.type === 'ad_topup' || v.type === 'ad_refund') && v.account_key ? v.account_key : null,
       fee: Number(v.fee) || 0,
@@ -737,8 +738,8 @@ function wireLedgerForm(root, workspace) {
       partner_id: (v.type === 'partner_withdrawal' || v.type === 'capital') && v.partner_id ? v.partner_id : null,
       note: v.note || null,
       received: !(v.type === 'purchase' && v.not_received),
-      product_code: v.type === 'noqta_in' ? 'وارد نقطة' : v.type === 'safqa_in' ? 'وارد صفقة' : productCode,
-      project: (v.type === 'easyorder' || v.type === 'expense') ? (v.project || 'noqta') : (v.type === 'safqa_in' ? 'safqa' : null),
+      product_code: v.type === 'noqta_in' ? 'وارد نقطة' : v.type === 'safqa_in' ? 'وارد صفقة' : v.type === 'salary' ? 'مرتبات' : productCode,
+      project: (v.type === 'easyorder' || v.type === 'expense' || v.type === 'salary') ? (v.project || 'noqta') : (v.type === 'safqa_in' ? 'safqa' : null),
       qty: v.type === 'purchase' ? Number(v.qty) : null,
     };
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
